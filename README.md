@@ -1,8 +1,15 @@
 # 💰 MoneyFlow
 
-\<p align="center">   \<strong>Controle suas finanças de forma simples, moderna e inteligente.\</strong> \</p>
+<p align="center">
+  <strong>Controle suas finanças de forma simples, moderna e inteligente.</strong>
+</p>
 
-\<p align="center">   \<img src="[https://img.shields.io/badge/Status-Em%20Desenvolvimento-yellow?style=for-the-badge](https://img.shields.io/badge/Status-Em%20Desenvolvimento-yellow?style=for-the-badge)" alt="Status: Em desenvolvimento">   \<img src="[https://img.shields.io/badge/PHP-8.0+-777BB4?style=for-the-badge&logo=php&logoColor=white](https://img.shields.io/badge/PHP-8.0+-777BB4?style=for-the-badge\&logo=php\&logoColor=white)" alt="PHP">   \<img src="[https://img.shields.io/badge/MySQL-Database-4479A1?style=for-the-badge&logo=mysql&logoColor=white](https://img.shields.io/badge/MySQL-Database-4479A1?style=for-the-badge\&logo=mysql\&logoColor=white)" alt="MySQL">   \<img src="[https://img.shields.io/badge/Tailwind%20CSS-Styling-06B6D4?style=for-the-badge&logo=tailwindcss&logoColor=white](https://img.shields.io/badge/Tailwind%20CSS-Styling-06B6D4?style=for-the-badge\&logo=tailwindcss\&logoColor=white)" alt="Tailwind CSS"> \</p>
+<p align="center">
+  <img src="https://img.shields.io/badge/Status-Em%20Desenvolvimento-yellow?style=for-the-badge" alt="Em desenvolvimento">
+  <img src="https://img.shields.io/badge/PHP-8.0+-777BB4?style=for-the-badge&logo=php&logoColor=white" alt="PHP">
+  <img src="https://img.shields.io/badge/MySQL-Database-4479A1?style=for-the-badge&logo=mysql&logoColor=white" alt="MySQL">
+  <img src="https://img.shields.io/badge/Tailwind%20CSS-Styling-06B6D4?style=for-the-badge&logo=tailwindcss&logoColor=white" alt="Tailwind CSS">
+</p>
 
 ---
 
@@ -34,14 +41,14 @@ Mais do que desenvolver uma aplicação, este projeto também é uma oportunidad
 
 ## 🛠️ Tecnologias utilizadas
 
-| Tecnologia   | Utilização                       |
-| ------------ | -------------------------------- |
-| PHP          | Back-end e regras de negócio     |
-| MySQL        | Banco de dados                   |
-| Tailwind CSS | Estilização da interface         |
-| JavaScript   | Interatividade                   |
-| Lucide Icons | Ícones                           |
-| Chart.js     | Gráficos e visualização de dados |
+| Tecnologia | Utilização |
+|---|---|
+| PHP | Back-end e regras de negócio |
+| MySQL | Banco de dados |
+| Tailwind CSS | Estilização da interface |
+| JavaScript | Interatividade |
+| Lucide Icons | Ícones |
+| Chart.js | Gráficos e visualização de dados |
 
 ## 🤖 Desenvolvimento com Vibe Coding
 
@@ -96,10 +103,10 @@ GitHub: [@arthurhenriquemelo2005](https://github.com/arthurhenriquemelo2005)
 
 ---
 
-\<p align="center">
-&#x20; Desenvolvido com 💚, criatividade e Vibe Coding.
-\</p>
+<p align="center">
+  Desenvolvido com 💚, criatividade e Vibe Coding.
+</p>
 
-\<p align="center">
-&#x20; \<strong>MoneyFlow — Organize suas finanças, acompanhe sua evolução.\</strong>
-\</p>
+<p align="center">
+  <strong>MoneyFlow — Organize suas finanças, acompanhe sua evolução.</strong>
+</p>
