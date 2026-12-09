@@ -1,0 +1,20 @@
+
+.month-label {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    color: #94a3b8;
+    font-size: 12px;
+    margin: -15px 0 20px;
+}
+
+.month-label i {
+    width: 15px;
+}
+
+.empty-message {
+    color: #8492a6;
+    text-align: center;
+    padding: 25px;
+    font-size: 12px;
+}
