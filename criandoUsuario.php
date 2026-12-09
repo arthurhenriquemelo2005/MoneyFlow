@@ -1,7 +1,7 @@
 
 <?php
 require_once 'database.php';
-
+//Crindo usuário para testes
 $nome = 'Arthur';
 $email = 'arthur@bjj.com';
 $senha = password_hash('123', PASSWORD_DEFAULT);
