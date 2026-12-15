@@ -1,12 +1,11 @@
 
 <?php
-session_start();
 require_once 'database.php';
 
 // Buscar usuário
 $email = 'arthur@bjj.com';
 
-$stmt = $pdo->prepare("SELECT id, name FROM users WHERE email = ?");
+$stmt = $pdo->prepare("SELECT * FROM users WHERE email = ?");
 $stmt->execute([$email]);
 $user = $stmt->fetch();
 
@@ -16,150 +15,79 @@ if (!$user) {
 
 $userId = $user['id'];
 
-// Balanço geral de todas as movimentações
-$sql = "
+// BALANÇO TOTAL
+$stmt = $pdo->prepare("
     SELECT
         COALESCE(SUM(CASE WHEN type = 'income' THEN amount ELSE 0 END), 0) AS receitas,
-        COALESCE(SUM(CASE WHEN type = 'expense' THEN amount ELSE 0 END), 0) AS despesas,
-        COUNT(*) AS quantidade
+        COALESCE(SUM(CASE WHEN type = 'expense' THEN amount ELSE 0 END), 0) AS despesas
     FROM transactions
     WHERE user_id = ?
-";
+");
 
-$stmt = $pdo->prepare($sql);
 $stmt->execute([$userId]);
-$resumo = $stmt->fetch();
+$dados = $stmt->fetch();
 
-$receitas = (float) $resumo['receitas'];
-$despesas = (float) $resumo['despesas'];
+$receitas = (float) $dados['receitas'];
+$despesas = (float) $dados['despesas'];
 $saldo = $receitas - $despesas;
-$quantidade = (int) $resumo['quantidade'];
 
-$percentualDespesas = $receitas > 0
-    ? ($despesas / $receitas) * 100
-    : 0;
+// BALANÇO DO MÊS ATUAL
+$inicioMes = date('Y-m-01');
+$fimMes = date('Y-m-t');
 
-$percentualEconomizado = $receitas > 0
-    ? ($saldo / $receitas) * 100
-    : 0;
-
-// Despesas por categoria
-$sql = "
+$stmt = $pdo->prepare("
     SELECT
-        COALESCE(c.name, 'Sem categoria') AS categoria,
-        SUM(t.amount) AS total
-    FROM transactions t
-    LEFT JOIN categories c ON c.id = t.category_id
-    WHERE t.user_id = ?
-    AND t.type = 'expense'
-    GROUP BY c.id, c.name
-    ORDER BY total DESC
-";
-
-$stmt = $pdo->prepare($sql);
-$stmt->execute([$userId]);
-$categorias = $stmt->fetchAll();
-
-// Receitas por categoria
-$sql = "
-    SELECT
-        COALESCE(c.name, 'Sem categoria') AS categoria,
-        SUM(t.amount) AS total
-    FROM transactions t
-    LEFT JOIN categories c ON c.id = t.category_id
-    WHERE t.user_id = ?
-    AND t.type = 'income'
-    GROUP BY c.id, c.name
-    ORDER BY total DESC
-";
-
-$stmt = $pdo->prepare($sql);
-$stmt->execute([$userId]);
-$categoriasReceitas = $stmt->fetchAll();
-
-// Histórico mensal de todas as movimentações
-$sql = "
-    SELECT
-        DATE_FORMAT(transaction_date, '%Y-%m') AS periodo,
-        SUM(CASE WHEN type = 'income' THEN amount ELSE 0 END) AS receitas,
-        SUM(CASE WHEN type = 'expense' THEN amount ELSE 0 END) AS despesas
+        COALESCE(SUM(CASE WHEN type = 'income' THEN amount ELSE 0 END), 0) AS receitas,
+        COALESCE(SUM(CASE WHEN type = 'expense' THEN amount ELSE 0 END), 0) AS despesas
     FROM transactions
     WHERE user_id = ?
-    GROUP BY DATE_FORMAT(transaction_date, '%Y-%m')
-    ORDER BY periodo ASC
-";
+    AND transaction_date BETWEEN ? AND ?
+");
 
-$stmt = $pdo->prepare($sql);
-$stmt->execute([$userId]);
-$historico = $stmt->fetchAll();
+$stmt->execute([$userId, $inicioMes, $fimMes]);
+$dadosMes = $stmt->fetch();
 
-// Últimas movimentações
-$sql = "
-    SELECT
-        t.description,
-        t.amount,
-        t.type,
-        t.transaction_date,
-        COALESCE(c.name, 'Sem categoria') AS categoria
-    FROM transactions t
-    LEFT JOIN categories c ON c.id = t.category_id
-    WHERE t.user_id = ?
-    ORDER BY t.transaction_date DESC, t.id DESC
-    LIMIT 10
-";
+$receitasMes = (float) $dadosMes['receitas'];
+$despesasMes = (float) $dadosMes['despesas'];
+$saldoMes = $receitasMes - $despesasMes;
 
-$stmt = $pdo->prepare($sql);
-$stmt->execute([$userId]);
-$ultimas = $stmt->fetchAll();
+// PERCENTUAIS
+$totalMovimentado = $receitas + $despesas;
 
-// Formatação de moeda
+$percentualReceitas = $totalMovimentado > 0
+    ? ($receitas / $totalMovimentado) * 100
+    : 0;
+
+$percentualDespesas = $totalMovimentado > 0
+    ? ($despesas / $totalMovimentado) * 100
+    : 0;
+
+// Percentuais mensais
+$totalMes = $receitasMes + $despesasMes;
+
+$percentualReceitasMes = $totalMes > 0
+    ? ($receitasMes / $totalMes) * 100
+    : 0;
+
+$percentualDespesasMes = $totalMes > 0
+    ? ($despesasMes / $totalMes) * 100
+    : 0;
+
 function moeda($valor) {
-    return 'R$ ' . number_format((float)$valor, 2, ',', '.');
+    return 'R$ ' . number_format((float) $valor, 2, ',', '.');
 }
 
-// Dados dos gráficos
-$labelsHistorico = [];
-$receitasHistorico = [];
-$despesasHistorico = [];
-
-foreach ($historico as $item) {
-    $data = DateTime::createFromFormat('!Y-m', $item['periodo']);
-
-    $labelsHistorico[] = $data
-        ? $data->format('m/Y')
-        : $item['periodo'];
-
-    $receitasHistorico[] = (float)$item['receitas'];
-    $despesasHistorico[] = (float)$item['despesas'];
-}
-
-$labelsDespesas = array_column($categorias, 'categoria');
-$valoresDespesas = array_map(
-    'floatval',
-    array_column($categorias, 'total')
-);
-
-$labelsReceitas = array_column($categoriasReceitas, 'categoria');
-$valoresReceitas = array_map(
-    'floatval',
-    array_column($categoriasReceitas, 'total')
-);
-
-$cores = [
-    '#22c55e', '#3b82f6', '#f97316',
-    '#a855f7', '#eab308', '#ec4899',
-    '#06b6d4', '#64748b'
-];
+$nomeUsuario = htmlspecialchars($user['name']);
 ?>
 
 <!DOCTYPE html>
 <html lang="pt-BR">
-
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="theme-color" content="#0b1120">
 
-    <title>Balanço Geral - MoneyFlow</title>
+    <title>MoneyFlow | Balanço financeiro</title>
 
     <script src="https://cdn.tailwindcss.com"></script>
 
@@ -182,425 +110,897 @@ $cores = [
     </script>
 
     <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
 
-    <script src="https://unpkg.com/lucide@latest"></script>
-    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+    <script src="https://unpkg.com/lucide@0.468.0/dist/umd/lucide.min.js"></script>
+
+    <style>
+        :root {
+            color-scheme: dark;
+            --page: #0b1120;
+            --panel: #151f32;
+            --muted: #8492a6;
+            --line: rgba(148,163,184,.12);
+        }
+
+        * {
+            box-sizing: border-box;
+        }
+
+        html {
+            scroll-behavior: smooth;
+        }
+
+        body {
+            background:
+                radial-gradient(
+                    ellipse at 78% -18%,
+                    rgba(34,197,94,.075),
+                    transparent 34rem
+                ),
+                var(--page);
+            color: #f8fafc;
+            font-family: Inter, sans-serif;
+        }
+
+        .tabular {
+            font-variant-numeric: tabular-nums lining-nums;
+        }
+
+        .muted {
+            color: var(--muted);
+        }
+
+        .surface {
+            background: rgba(21,31,50,.88);
+            border: 1px solid var(--line);
+            box-shadow:
+                0 14px 34px rgba(0,0,0,.12),
+                inset 0 1px 0 rgba(255,255,255,.025);
+        }
+
+        /* Sidebar */
+
+        .sidebar {
+            background: rgba(15,24,41,.96);
+            border-right: 1px solid var(--line);
+            backdrop-filter: blur(18px);
+        }
+
+        .nav-link {
+            display: flex;
+            align-items: center;
+            gap: 12px;
+            padding: 11px 13px;
+            border: 1px solid transparent;
+            border-radius: 12px;
+            color: #91a0b5;
+            transition: background .18s ease,
+                        color .18s ease,
+                        border-color .18s ease;
+        }
+
+        .nav-link:hover {
+            background: rgba(255,255,255,.045);
+            color: #f8fafc;
+        }
+
+        .nav-link.active {
+            color: #86efac;
+            background: rgba(34,197,94,.09);
+            border-color: rgba(34,197,94,.14);
+        }
+
+        /* Card principal */
+
+        .hero-card {
+            isolation: isolate;
+            position: relative;
+            overflow: hidden;
+
+            background:
+                radial-gradient(
+                    ellipse at 78% 22%,
+                    rgba(34,197,94,.18),
+                    transparent 34%
+                ),
+                radial-gradient(
+                    ellipse at 100% 100%,
+                    rgba(16,185,129,.10),
+                    transparent 42%
+                ),
+                linear-gradient(
+                    118deg,
+                    #172b32 0%,
+                    #142334 48%,
+                    #151f32 100%
+                );
+
+            border: 1px solid rgba(134,239,172,.22);
+
+            box-shadow:
+                0 24px 65px rgba(0,0,0,.25),
+                inset 0 1px 0 rgba(255,255,255,.11),
+                inset 0 -1px 0 rgba(255,255,255,.025);
+        }
+
+        .hero-card::before {
+            content: "";
+            position: absolute;
+            z-index: -1;
+            width: 390px;
+            height: 220px;
+            right: 8%;
+            top: 18%;
+            background: rgba(34,197,94,.11);
+            filter: blur(75px);
+            border-radius: 50%;
+            pointer-events: none;
+        }
+
+        .hero-spark {
+            position: absolute;
+            right: -8px;
+            bottom: -16px;
+            width: min(48%, 440px);
+            height: 180px;
+            opacity: .22;
+            pointer-events: none;
+        }
+
+        .hero-content {
+            animation: hero-enter .65s ease-out both;
+        }
+
+        .hero-value {
+            text-shadow: 0 0 34px rgba(74,222,128,.12);
+        }
+
+        /* Cards */
+
+        .metric-card {
+            background: linear-gradient(
+                145deg,
+                rgba(21,31,50,.98),
+                rgba(17,27,45,.98)
+            );
+
+            border: 1px solid var(--line);
+
+            box-shadow: inset 0 1px 0 rgba(255,255,255,.025);
+
+            transition:
+                border-color .2s ease,
+                transform .2s ease,
+                box-shadow .2s ease;
+        }
+
+        .metric-card:hover {
+            transform: translateY(-2px);
+            border-color: rgba(148,163,184,.24);
+            box-shadow: 0 14px 30px rgba(0,0,0,.16);
+        }
+
+        .icon-tile {
+            display: grid;
+            place-items: center;
+            width: 44px;
+            height: 44px;
+            border-radius: 13px;
+            box-shadow:
+                inset 0 1px 0 rgba(255,255,255,.12),
+                inset 0 -5px 12px rgba(0,0,0,.10);
+        }
+
+        /* Barras */
+
+        .track {
+            height: 7px;
+            overflow: hidden;
+            border-radius: 999px;
+            background: #0b1424;
+            box-shadow:
+                inset 0 1px 3px rgba(0,0,0,.5),
+                0 1px 0 rgba(255,255,255,.025);
+        }
+
+        .fill {
+            height: 100%;
+            border-radius: inherit;
+            position: relative;
+            animation: fill-in .9s cubic-bezier(.2,.75,.25,1) both;
+        }
+
+        .fill::after {
+            content: "";
+            position: absolute;
+            right: 0;
+            top: 0;
+            width: 18px;
+            height: 100%;
+            background: rgba(255,255,255,.38);
+            filter: blur(5px);
+        }
+
+        .green-fill {
+            background: linear-gradient(90deg,#15803d,#4ade80);
+        }
+
+        .red-fill {
+            background: linear-gradient(90deg,#b91c1c,#fb7185);
+        }
+
+        .status-pill {
+            display: inline-flex;
+            align-items: center;
+            gap: 8px;
+            border: 1px solid rgba(255,255,255,.12);
+            background: rgba(3,10,20,.25);
+            backdrop-filter: blur(10px);
+            border-radius: 999px;
+            padding: 8px 12px;
+            font-size: 12px;
+            font-weight: 600;
+        }
+
+        .section-title {
+            letter-spacing: -.025em;
+        }
+
+        button:focus-visible,
+        a:focus-visible {
+            outline: 2px solid #86efac;
+            outline-offset: 4px;
+            border-radius: 10px;
+        }
+
+        /* Menu mobile */
+
+        .mobile-overlay {
+            display: none;
+        }
+
+        @keyframes fill-in {
+            from {
+                width: 0;
+            }
+        }
+
+        @keyframes hero-enter {
+            from {
+                opacity: 0;
+                transform: translateY(9px);
+            }
+            to {
+                opacity: 1;
+                transform: translateY(0);
+            }
+        }
+
+        @media (max-width: 767px) {
+            .sidebar {
+                transform: translateX(-100%);
+                transition: transform .25s ease;
+                width: 280px;
+                z-index: 60;
+            }
+
+            .sidebar.open {
+                transform: translateX(0);
+            }
+
+            .mobile-overlay.open {
+                display: block;
+                position: fixed;
+                inset: 0;
+                z-index: 50;
+                background: rgba(2,6,23,.72);
+                backdrop-filter: blur(3px);
+            }
+
+            body.menu-open {
+                overflow: hidden;
+            }
+
+            .hero-spark {
+                width: 75%;
+                opacity: .13;
+            }
+        }
+
+        @media (prefers-reduced-motion: reduce) {
+            *,
+            *::before,
+            *::after {
+                scroll-behavior: auto !important;
+                animation-duration: .01ms !important;
+                animation-iteration-count: 1 !important;
+                transition-duration: .01ms !important;
+            }
+        }
+    </style>
 </head>
 
-<body class="bg-dark text-white font-sans min-h-screen">
+<body class="min-h-screen">
 
-<div class="flex min-h-screen">
+<div class="min-h-screen">
 
-    <!-- Sidebar -->
-    <aside class="hidden lg:flex w-64 bg-panel border-r border-slate-800 p-6 flex-col">
+    <div id="mobileOverlay" class="mobile-overlay" aria-hidden="true"></div>
 
-        <div class="flex items-center gap-3 mb-12">
-            <div class="bg-accent p-2 rounded-xl">
-                <i data-lucide="wallet" class="text-dark w-6 h-6"></i>
+    <!-- MENU LATERAL -->
+
+    <aside id="sidebar" class="sidebar fixed inset-y-0 left-0 z-40 flex w-64 flex-col">
+
+        <div class="border-b border-white/[0.06] px-6 py-6">
+
+            <div class="flex items-center gap-3">
+
+                <div class="grid h-10 w-10 place-items-center rounded-xl bg-gradient-to-br from-green-300 to-green-600 text-[#082013] shadow-lg shadow-green-950/30">
+                    <i data-lucide="wallet" class="h-5 w-5"></i>
+                </div>
+
+                <div>
+                    <h1 class="text-lg font-extrabold tracking-tight">MoneyFlow</h1>
+                    <p class="mt-0.5 text-xs muted">Controle financeiro</p>
+                </div>
+
             </div>
 
-            <h1 class="text-2xl font-bold">
-                Money<span class="text-accent">Flow</span>
-            </h1>
         </div>
 
-        <nav class="space-y-2">
+        <div class="flex-1 px-4 py-6">
 
-            <a href="index.php"
-               class="flex items-center gap-3 p-3 rounded-xl text-muted hover:bg-slate-800 hover:text-white transition">
-                <i data-lucide="layout-dashboard"></i>
-                Dashboard
-            </a>
-
-            <a href="transactions.php"
-               class="flex items-center gap-3 p-3 rounded-xl text-muted hover:bg-slate-800 hover:text-white transition">
-                <i data-lucide="arrow-left-right"></i>
-                Transações
-            </a>
-
-            <a href="categories.php"
-               class="flex items-center gap-3 p-3 rounded-xl text-muted hover:bg-slate-800 hover:text-white transition">
-                <i data-lucide="tags"></i>
-                Categorias
-            </a>
-
-            <a href="reports.php"
-               class="flex items-center gap-3 p-3 rounded-xl text-muted hover:bg-slate-800 hover:text-white transition">
-                <i data-lucide="chart-no-axes-combined"></i>
-                Relatórios
-            </a>
-
-            <a href="balance.php"
-               class="flex items-center gap-3 p-3 rounded-xl bg-green-500/10 text-accent font-semibold">
-                <i data-lucide="scale"></i>
-                Balanço geral
-            </a>
-
-        </nav>
-
-        <div class="mt-auto border-t border-slate-800 pt-5">
-            <p class="text-xs text-muted">Minha conta MoneyFlow</p>
-            <p class="font-semibold mt-1">
-                <?= htmlspecialchars($user['name']) ?>
+            <p class="mb-3 px-3 text-[11px] font-bold tracking-[.12em] text-slate-500">
+                MENU PRINCIPAL
             </p>
+
+            <nav class="space-y-1" aria-label="Menu principal">
+
+                <a href="index.php" class="nav-link">
+                    <i data-lucide="layout-dashboard" class="h-[18px] w-[18px]"></i>
+                    <span class="text-sm font-medium">Dashboard</span>
+                </a>
+
+                <a href="transactions.php" class="nav-link">
+                    <i data-lucide="arrow-left-right" class="h-[18px] w-[18px]"></i>
+                    <span class="text-sm font-medium">Transações</span>
+                </a>
+
+                <a href="categories.php" class="nav-link">
+                    <i data-lucide="tags" class="h-[18px] w-[18px]"></i>
+                    <span class="text-sm font-medium">Categorias</span>
+                </a>
+
+                <a href="reports.php" class="nav-link">
+                    <i data-lucide="chart-no-axes-combined" class="h-[18px] w-[18px]"></i>
+                    <span class="text-sm font-medium">Relatórios</span>
+                </a>
+
+                <a href="balance.php" class="nav-link active" aria-current="page">
+                    <i data-lucide="scale" class="h-[18px] w-[18px]"></i>
+                    <span class="text-sm font-semibold">Balanço</span>
+                </a>
+
+            </nav>
+
+        </div>
+
+        <!-- USUÁRIO -->
+
+        <div class="border-t border-white/[0.06] p-5">
+
+            <div class="flex items-center gap-3">
+
+                <div class="grid h-10 w-10 shrink-0 place-items-center rounded-full border border-green-400/20 bg-green-400/10 font-bold text-green-300">
+                    <?= strtoupper(substr($user['name'], 0, 1)) ?>
+                </div>
+
+                <div class="min-w-0">
+                    <p class="truncate text-sm font-semibold">
+                        <?= $nomeUsuario ?>
+                    </p>
+
+                    <p class="mt-0.5 text-xs muted">
+                        Minha conta
+                    </p>
+                </div>
+
+            </div>
+
         </div>
 
     </aside>
 
-    <!-- Conteúdo -->
-    <main class="flex-1 min-w-0 p-5 md:p-8 lg:p-10">
+    <!-- CONTEÚDO PRINCIPAL -->
 
-        <!-- Cabeçalho -->
-        <header class="mb-8">
-            <p class="text-muted text-sm mb-1">Visão financeira completa</p>
+    <main class="min-h-screen md:ml-64">
 
-            <h2 class="text-3xl font-bold">
-                Balanço geral
-            </h2>
+        <div class="mx-auto max-w-[1440px] px-5 py-5 sm:px-7 sm:py-7 lg:px-10 lg:py-9">
 
-            <p class="text-muted mt-2 text-sm">
-                Acompanhe todas as receitas e despesas desde o início.
-            </p>
-        </header>
+            <!-- CABEÇALHO -->
 
-        <!-- Saldo principal -->
-        <section class="bg-gradient-to-br from-green-500/20 to-panel border border-green-500/20 rounded-2xl p-6 md:p-8 mb-6">
+            <header class="mb-8">
 
-            <div class="flex items-center gap-2 text-muted text-sm mb-3">
-                <i data-lucide="wallet" class="w-5 h-5 text-accent"></i>
-                Resultado financeiro acumulado
-            </div>
+                <div class="mb-5 flex items-center justify-between gap-4">
 
-            <h3 class="text-3xl md:text-4xl font-extrabold <?= $saldo >= 0 ? 'text-green-400' : 'text-red-400' ?>">
-                <?= moeda($saldo) ?>
-            </h3>
+                    <div class="flex items-center gap-2 text-xs font-medium text-slate-500">
+                        <span>Financeiro</span>
+                        <i data-lucide="chevron-right" class="h-3.5 w-3.5"></i>
+                        <span class="text-green-300">Balanço</span>
+                    </div>
 
-            <p class="text-muted text-sm mt-3">
-                <?= $saldo >= 0
-                    ? 'Seu resultado acumulado está positivo.'
-                    : 'Suas despesas acumuladas superam suas receitas.' ?>
-            </p>
+                    <button
+                        id="menuButton"
+                        type="button"
+                        class="inline-flex h-10 w-10 items-center justify-center rounded-xl border border-white/10 bg-panel text-slate-200 md:hidden"
+                        aria-label="Abrir menu"
+                        aria-expanded="false"
+                        aria-controls="sidebar"
+                    >
+                        <i data-lucide="menu" class="h-5 w-5"></i>
+                    </button>
 
-        </section>
-
-        <!-- Indicadores -->
-        <section class="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-4 mb-8">
-
-            <div class="bg-panel border border-slate-800 rounded-2xl p-5">
-                <div class="flex justify-between mb-4">
-                    <span class="text-muted text-sm">Receitas totais</span>
-                    <i data-lucide="trending-up" class="text-green-400"></i>
                 </div>
 
-                <p class="text-2xl font-bold text-green-400">
-                    <?= moeda($receitas) ?>
-                </p>
-
-                <p class="text-xs text-muted mt-2">Todo o dinheiro que entrou</p>
-            </div>
-
-            <div class="bg-panel border border-slate-800 rounded-2xl p-5">
-                <div class="flex justify-between mb-4">
-                    <span class="text-muted text-sm">Despesas totais</span>
-                    <i data-lucide="trending-down" class="text-red-400"></i>
-                </div>
-
-                <p class="text-2xl font-bold text-red-400">
-                    <?= moeda($despesas) ?>
-                </p>
-
-                <p class="text-xs text-muted mt-2">Todo o dinheiro que saiu</p>
-            </div>
-
-            <div class="bg-panel border border-slate-800 rounded-2xl p-5">
-                <div class="flex justify-between mb-4">
-                    <span class="text-muted text-sm">Despesas sobre receitas</span>
-                    <i data-lucide="percent" class="text-orange-400"></i>
-                </div>
-
-                <p class="text-2xl font-bold">
-                    <?= number_format($percentualDespesas, 1, ',', '.') ?>%
-                </p>
-
-                <p class="text-xs text-muted mt-2">Percentual da receita gasto</p>
-            </div>
-
-            <div class="bg-panel border border-slate-800 rounded-2xl p-5">
-                <div class="flex justify-between mb-4">
-                    <span class="text-muted text-sm">Movimentações</span>
-                    <i data-lucide="receipt" class="text-blue-400"></i>
-                </div>
-
-                <p class="text-2xl font-bold">
-                    <?= $quantidade ?>
-                </p>
-
-                <p class="text-xs text-muted mt-2">Total de registros financeiros</p>
-            </div>
-
-        </section>
-
-        <!-- Taxa de saldo -->
-        <section class="bg-panel border border-slate-800 rounded-2xl p-5 mb-8">
-
-            <div class="flex justify-between items-center mb-3">
                 <div>
-                    <h3 class="font-bold">Percentual restante das receitas</h3>
-                    <p class="text-xs text-muted mt-1">
-                        Quanto sobrou em relação ao total recebido.
+                    <p class="mb-2 text-sm font-medium text-green-300">
+                        Visão consolidada
+                    </p>
+
+                    <h2 class="section-title text-2xl font-bold tracking-tight sm:text-3xl">
+                        Balanço financeiro
+                    </h2>
+
+                    <p class="mt-2 max-w-2xl text-sm leading-6 muted">
+                        Uma visão clara de tudo o que entrou, saiu e permaneceu no seu caixa.
                     </p>
                 </div>
 
-                <span class="font-bold <?= $percentualEconomizado >= 0 ? 'text-green-400' : 'text-red-400' ?>">
-                    <?= number_format($percentualEconomizado, 1, ',', '.') ?>%
-                </span>
-            </div>
+            </header>
 
-            <div class="h-3 bg-slate-800 rounded-full overflow-hidden">
+            <!-- SALDO PRINCIPAL -->
+
+            <section class="hero-card mb-6 rounded-[26px] p-6 sm:p-8 lg:p-9" aria-labelledby="balance-title">
+
+                <svg class="hero-spark" viewBox="0 0 440 180" fill="none" aria-hidden="true">
+
+                    <path
+                        d="M0 139C47 139 48 104 91 104C129 104 128 128 166 128C204 128 207 62 247 62C287 62 292 91 326 91C364 91 380 26 440 26"
+                        stroke="#86EFAC"
+                        stroke-width="2"
+                        stroke-linecap="round"
+                    />
+
+                    <path
+                        d="M0 139C47 139 48 104 91 104C129 104 128 128 166 128C204 128 207 62 247 62C287 62 292 91 326 91C364 91 380 26 440 26V180H0V139Z"
+                        fill="url(#sparkFill)"
+                    />
+
+                    <defs>
+                        <linearGradient id="sparkFill" x1="220" y1="26" x2="220" y2="180" gradientUnits="userSpaceOnUse">
+                            <stop stop-color="#4ADE80" stop-opacity=".22"/>
+                            <stop offset="1" stop-color="#4ADE80" stop-opacity="0"/>
+                        </linearGradient>
+                    </defs>
+
+                </svg>
+
+                <div class="hero-content relative z-10">
+
+                    <div class="flex flex-wrap items-start justify-between gap-5">
+
+                        <div class="max-w-2xl">
+
+                            <div class="mb-7 flex flex-wrap items-center gap-3">
+
+                                <div class="flex items-center gap-2 text-sm font-semibold text-green-200">
+                                    <i data-lucide="wallet" class="h-[18px] w-[18px]"></i>
+                                    <span id="balance-title">Saldo acumulado</span>
+                                </div>
+
+                                <span class="status-pill <?= $saldo >= 0 ? 'text-green-200' : 'text-rose-200' ?>">
+
+                                    <span class="h-1.5 w-1.5 rounded-full <?= $saldo >= 0 ? 'bg-green-400' : 'bg-rose-400' ?>"></span>
+
+                                    <?= $saldo >= 0 ? 'Saldo positivo' : 'Saldo negativo' ?>
+
+                                </span>
+
+                            </div>
+
+                            <p class="mb-2 text-sm text-slate-300/80">
+                                Seu resultado financeiro total
+                            </p>
+
+                            <h3 class="hero-value tabular break-words text-4xl font-extrabold tracking-[-.045em] text-white sm:text-5xl lg:text-[3.65rem] <?= $saldo >= 0 ? 'text-green-100' : 'text-rose-200' ?>">
+                                <?= moeda($saldo) ?>
+                            </h3>
+
+                            <p class="mt-4 max-w-lg text-sm leading-6 text-slate-300/75">
+                                O valor considera todas as receitas acumuladas menos todas as despesas registradas.
+                            </p>
+
+                        </div>
+
+                        <div class="hidden h-14 w-14 shrink-0 place-items-center rounded-2xl border border-white/10 bg-white/[0.06] text-green-200 shadow-inner sm:grid">
+                            <i data-lucide="<?= $saldo >= 0 ? 'trending-up' : 'trending-down' ?>" class="h-7 w-7"></i>
+                        </div>
+
+                    </div>
+
+                    <div class="mt-8 grid gap-5 border-t border-white/10 pt-6 sm:grid-cols-2 sm:gap-8">
+
+                        <div>
+                            <div class="mb-2 flex items-center gap-2 text-xs font-medium text-slate-300/70">
+                                <span class="h-2 w-2 rounded-full bg-green-400"></span>
+                                Receitas acumuladas
+                            </div>
+
+                            <p class="tabular text-xl font-bold tracking-tight text-green-300 sm:text-2xl">
+                                <?= moeda($receitas) ?>
+                            </p>
+                        </div>
+
+                        <div>
+                            <div class="mb-2 flex items-center gap-2 text-xs font-medium text-slate-300/70">
+                                <span class="h-2 w-2 rounded-full bg-rose-400"></span>
+                                Despesas acumuladas
+                            </div>
+
+                            <p class="tabular text-xl font-bold tracking-tight text-rose-300 sm:text-2xl">
+                                <?= moeda($despesas) ?>
+                            </p>
+                        </div>
+
+                    </div>
+
+                </div>
+
+            </section>
+
+            <!-- CARDS DE RECEITAS E DESPESAS -->
+
+            <section class="mb-8 grid grid-cols-1 gap-4 lg:grid-cols-2" aria-label="Totais acumulados">
+
+                <!-- RECEITAS -->
+
+                <article class="metric-card rounded-2xl p-5 sm:p-6">
+
+                    <div class="flex items-start justify-between gap-4">
+
+                        <div>
+                            <p class="text-sm font-medium text-slate-400">
+                                Receitas acumuladas
+                            </p>
+
+                            <h3 class="tabular mt-3 text-2xl font-bold tracking-tight text-green-300 sm:text-[1.8rem]">
+                                <?= moeda($receitas) ?>
+                            </h3>
+
+                            <p class="mt-2 text-xs text-slate-500">
+                                Total de dinheiro que entrou
+                            </p>
+                        </div>
+
+                        <div class="icon-tile bg-gradient-to-br from-green-400/25 to-emerald-700/20 text-green-300">
+                            <i data-lucide="arrow-down-left" class="h-5 w-5"></i>
+                        </div>
+
+                    </div>
+
+                    <div class="mt-6">
+
+                        <div class="mb-2 flex items-center justify-between gap-3">
+                            <span class="text-xs font-medium text-slate-400">
+                                Participação no movimento
+                            </span>
+
+                            <span class="tabular text-xs font-semibold text-green-300">
+                                <?= number_format($percentualReceitas, 1, ',', '.') ?>%
+                            </span>
+                        </div>
+
+                        <div
+                            class="track"
+                            role="progressbar"
+                            aria-label="Percentual de receitas no volume movimentado"
+                            aria-valuenow="<?= number_format($percentualReceitas, 1, '.', '') ?>"
+                            aria-valuemin="0"
+                            aria-valuemax="100"
+                        >
+                            <div class="fill green-fill" style="width: <?= $percentualReceitas ?>%"></div>
+                        </div>
+
+                    </div>
+
+                </article>
+
+                <!-- DESPESAS -->
+
+                <article class="metric-card rounded-2xl p-5 sm:p-6">
+
+                    <div class="flex items-start justify-between gap-4">
+
+                        <div>
+                            <p class="text-sm font-medium text-slate-400">
+                                Despesas acumuladas
+                            </p>
+
+                            <h3 class="tabular mt-3 text-2xl font-bold tracking-tight text-rose-300 sm:text-[1.8rem]">
+                                <?= moeda($despesas) ?>
+                            </h3>
+
+                            <p class="mt-2 text-xs text-slate-500">
+                                Total de dinheiro que saiu
+                            </p>
+                        </div>
+
+                        <div class="icon-tile bg-gradient-to-br from-rose-400/25 to-red-800/20 text-rose-300">
+                            <i data-lucide="arrow-up-right" class="h-5 w-5"></i>
+                        </div>
+
+                    </div>
+
+                    <div class="mt-6">
+
+                        <div class="mb-2 flex items-center justify-between gap-3">
+                            <span class="text-xs font-medium text-slate-400">
+                                Participação no movimento
+                            </span>
+
+                            <span class="tabular text-xs font-semibold text-rose-300">
+                                <?= number_format($percentualDespesas, 1, ',', '.') ?>%
+                            </span>
+                        </div>
+
+                        <div
+                            class="track"
+                            role="progressbar"
+                            aria-label="Percentual de despesas no volume movimentado"
+                            aria-valuenow="<?= number_format($percentualDespesas, 1, '.', '') ?>"
+                            aria-valuemin="0"
+                            aria-valuemax="100"
+                        >
+                            <div class="fill red-fill" style="width: <?= $percentualDespesas ?>%"></div>
+                        </div>
+
+                    </div>
+
+                </article>
+
+            </section>
+
+            <!-- DISTRIBUIÇÃO FINANCEIRA -->
+
+            <section class="surface mb-8 rounded-2xl p-5 sm:p-7">
+
+                <div class="mb-7 flex flex-wrap items-start justify-between gap-4">
+
+                    <div>
+                        <h3 class="section-title text-lg font-bold">
+                            Distribuição financeira
+                        </h3>
+
+                        <p class="mt-1.5 text-sm leading-6 muted">
+                            Como o total recebido foi dividido entre despesas e saldo restante.
+                        </p>
+                    </div>
+
+                    <span class="rounded-lg border border-white/[0.07] bg-white/[0.025] px-3 py-1.5 text-xs font-medium text-slate-400">
+                        Acumulado
+                    </span>
+
+                </div>
+
+                <?php
+                    $percentualGastoSobreReceita = $receitas > 0
+                        ? min(($despesas / $receitas) * 100, 100)
+                        : 0;
+
+                    $percentualRestanteSobreReceita = $receitas > 0
+                        ? max(($saldo / $receitas) * 100, 0)
+                        : 0;
+                ?>
+
+                <div class="mb-3 flex items-end justify-between gap-4">
+
+                    <div>
+                        <p class="text-xs font-medium text-slate-500">
+                            Total recebido
+                        </p>
+
+                        <p class="tabular mt-1 text-xl font-bold tracking-tight">
+                            <?= moeda($receitas) ?>
+                        </p>
+                    </div>
+
+                    <span class="text-xs font-semibold text-slate-500">
+                        100%
+                    </span>
+
+                </div>
+
                 <div
-                    class="h-full rounded-full <?= $saldo >= 0 ? 'bg-accent' : 'bg-red-500' ?>"
-                    style="width: <?= min(100, max(0, $percentualEconomizado)) ?>%">
-                </div>
-            </div>
+                    class="flex h-3 w-full overflow-hidden rounded-full bg-[#0b1424] shadow-inner"
+                    role="img"
+                    aria-label="Distribuição das receitas entre dinheiro gasto e dinheiro restante"
+                >
 
-            <p class="text-xs text-muted mt-3">
-                <?= $receitas > 0
-                    ? 'Indicador calculado sobre todas as receitas cadastradas.'
-                    : 'Cadastre receitas para calcular esse indicador.' ?>
-            </p>
+                    <div
+                        class="h-full bg-gradient-to-r from-red-700 to-rose-400"
+                        style="width: <?= $percentualGastoSobreReceita ?>%"
+                    ></div>
 
-        </section>
+                    <div
+                        class="h-full bg-gradient-to-r from-green-600 to-green-300"
+                        style="width: <?= $percentualRestanteSobreReceita ?>%"
+                    ></div>
 
-        <!-- Gráficos -->
-        <section class="grid grid-cols-1 xl:grid-cols-2 gap-6 mb-8">
-
-            <!-- Histórico -->
-            <div class="bg-panel border border-slate-800 rounded-2xl p-5 md:p-6">
-
-                <h3 class="font-bold text-lg">Evolução financeira</h3>
-
-                <p class="text-muted text-sm mt-1 mb-6">
-                    Comparação das movimentações ao longo do tempo.
-                </p>
-
-                <div class="relative h-80">
-                    <canvas id="graficoHistorico"></canvas>
                 </div>
 
-            </div>
+                <div class="mt-6 grid gap-5 sm:grid-cols-2">
 
-            <!-- Distribuição -->
-            <div class="bg-panel border border-slate-800 rounded-2xl p-5 md:p-6">
+                    <div class="flex items-start gap-3">
 
-                <h3 class="font-bold text-lg">Distribuição das despesas</h3>
+                        <span class="mt-1 h-2.5 w-2.5 shrink-0 rounded-full bg-rose-400 shadow-[0_0_12px_rgba(251,113,133,.35)]"></span>
 
-                <p class="text-muted text-sm mt-1 mb-6">
-                    Veja quais categorias concentram seus gastos.
-                </p>
+                        <div>
+                            <p class="text-xs font-medium text-slate-400">
+                                Dinheiro gasto
+                            </p>
 
-                <?php if (count($categorias) > 0): ?>
-
-                    <div class="relative h-80">
-                        <canvas id="graficoDespesas"></canvas>
-                    </div>
-
-                <?php else: ?>
-
-                    <div class="h-80 flex flex-col items-center justify-center text-center">
-                        <i data-lucide="chart-pie" class="w-12 h-12 text-slate-600 mb-3"></i>
-                        <p class="text-muted">Nenhuma despesa cadastrada.</p>
-                    </div>
-
-                <?php endif; ?>
-
-            </div>
-
-        </section>
-
-        <!-- Categorias -->
-        <section class="grid grid-cols-1 xl:grid-cols-2 gap-6 mb-8">
-
-            <div class="bg-panel border border-slate-800 rounded-2xl p-5">
-
-                <h3 class="font-bold text-lg mb-5">Maiores despesas</h3>
-
-                <?php if (count($categorias) > 0): ?>
-
-                    <div class="space-y-5">
-
-                        <?php foreach (array_slice($categorias, 0, 5) as $categoria): ?>
-
-                            <?php
-                            $valor = (float)$categoria['total'];
-                            $porcentagem = $despesas > 0
-                                ? ($valor / $despesas) * 100
-                                : 0;
-                            ?>
-
-                            <div>
-                                <div class="flex justify-between gap-3 text-sm mb-2">
-                                    <span class="font-medium">
-                                        <?= htmlspecialchars($categoria['categoria']) ?>
-                                    </span>
-
-                                    <span class="text-red-400 font-semibold">
-                                        <?= moeda($valor) ?>
-                                    </span>
-                                </div>
-
-                                <div class="h-2 bg-slate-800 rounded-full overflow-hidden">
-                                    <div class="h-full bg-red-400 rounded-full"
-                                         style="width: <?= min(100, $porcentagem) ?>%">
-                                    </div>
-                                </div>
-
-                                <p class="text-xs text-muted mt-1">
-                                    <?= number_format($porcentagem, 1, ',', '.') ?>% das despesas
-                                </p>
-                            </div>
-
-                        <?php endforeach; ?>
+                            <p class="tabular mt-1 font-semibold text-rose-300">
+                                <?= moeda($despesas) ?>
+                            </p>
+                        </div>
 
                     </div>
 
-                <?php else: ?>
+                    <div class="flex items-start gap-3">
 
-                    <p class="text-muted text-sm">Sem despesas cadastradas.</p>
+                        <span class="mt-1 h-2.5 w-2.5 shrink-0 rounded-full bg-green-400 shadow-[0_0_12px_rgba(74,222,128,.3)]"></span>
 
-                <?php endif; ?>
+                        <div>
+                            <p class="text-xs font-medium text-slate-400">
+                                Dinheiro restante
+                            </p>
 
-            </div>
+                            <p class="tabular mt-1 font-semibold text-green-300">
+                                <?= moeda($saldo) ?>
+                            </p>
+                        </div>
 
-            <div class="bg-panel border border-slate-800 rounded-2xl p-5">
+                    </div>
 
-                <h3 class="font-bold text-lg mb-5">Principais receitas</h3>
+                </div>
 
-                <?php if (count($categoriasReceitas) > 0): ?>
+                <?php if ($despesas > $receitas): ?>
 
-                    <div class="space-y-5">
+                    <div class="mt-7 flex items-start gap-3 rounded-xl border border-rose-400/15 bg-rose-400/[0.06] p-4">
 
-                        <?php foreach (array_slice($categoriasReceitas, 0, 5) as $categoria): ?>
+                        <div class="grid h-9 w-9 shrink-0 place-items-center rounded-lg bg-rose-400/10 text-rose-300">
+                            <i data-lucide="alert-triangle" class="h-[18px] w-[18px]"></i>
+                        </div>
 
-                            <?php
-                            $valor = (float)$categoria['total'];
-                            $porcentagem = $receitas > 0
-                                ? ($valor / $receitas) * 100
-                                : 0;
-                            ?>
+                        <div>
+                            <p class="text-sm font-semibold text-rose-200">
+                                As despesas ultrapassaram as receitas
+                            </p>
 
-                            <div>
-                                <div class="flex justify-between gap-3 text-sm mb-2">
-                                    <span class="font-medium">
-                                        <?= htmlspecialchars($categoria['categoria']) ?>
-                                    </span>
+                            <p class="mt-1 text-xs leading-5 text-slate-400">
+                                Você gastou <?= moeda($despesas - $receitas) ?> a mais do que recebeu.
+                            </p>
+                        </div>
 
-                                    <span class="text-green-400 font-semibold">
-                                        <?= moeda($valor) ?>
-                                    </span>
-                                </div>
+                    </div>
 
-                                <div class="h-2 bg-slate-800 rounded-full overflow-hidden">
-                                    <div class="h-full bg-accent rounded-full"
-                                         style="width: <?= min(100, $porcentagem) ?>%">
-                                    </div>
-                                </div>
+                <?php elseif ($receitas > 0): ?>
 
-                                <p class="text-xs text-muted mt-1">
-                                    <?= number_format($porcentagem, 1, ',', '.') ?>% das receitas
-                                </p>
-                            </div>
+                    <div class="mt-7 flex items-start gap-3 rounded-xl border border-green-400/15 bg-green-400/[0.055] p-4">
 
-                        <?php endforeach; ?>
+                        <div class="grid h-9 w-9 shrink-0 place-items-center rounded-lg bg-green-400/10 text-green-300">
+                            <i data-lucide="check-circle-2" class="h-[18px] w-[18px]"></i>
+                        </div>
+
+                        <div>
+                            <p class="text-sm font-semibold text-green-200">
+                                Suas receitas estão acima das despesas
+                            </p>
+
+                            <p class="mt-1 text-xs leading-5 text-slate-400">
+                                Você mantém <?= moeda($saldo) ?> de saldo positivo.
+                            </p>
+                        </div>
 
                     </div>
 
                 <?php else: ?>
 
-                    <p class="text-muted text-sm">Sem receitas cadastradas.</p>
-
-                <?php endif; ?>
-
-            </div>
-
-        </section>
-
-        <!-- Últimas movimentações -->
-        <section class="bg-panel border border-slate-800 rounded-2xl p-5 md:p-6">
-
-            <div class="flex justify-between items-center mb-5">
-                <div>
-                    <h3 class="font-bold text-lg">Últimas movimentações</h3>
-                    <p class="text-muted text-sm mt-1">
-                        Seus registros financeiros mais recentes.
+                    <p class="mt-6 text-sm leading-6 text-slate-400">
+                        Registre suas receitas para visualizar a distribuição do seu dinheiro.
                     </p>
+
+                <?php endif; ?>
+
+            </section>
+
+            <!-- BALANÇO MENSAL -->
+
+            <section class="surface rounded-2xl p-5 sm:p-7">
+
+                <div class="mb-7 flex flex-wrap items-center justify-between gap-4">
+
+                    <div>
+                        <h3 class="section-title text-lg font-bold">
+                            Balanço do mês
+                        </h3>
+
+                        <p class="mt-1.5 text-sm muted">
+                            <?= date('F Y') ?>
+                        </p>
+                    </div>
+
+                    <div class="inline-flex items-center gap-2 rounded-full border px-3 py-2 text-xs font-semibold <?= $saldoMes >= 0 ? 'border-green-400/15 bg-green-400/[0.07] text-green-300' : 'border-rose-400/15 bg-rose-400/[0.07] text-rose-300' ?>">
+
+                        <span class="h-1.5 w-1.5 rounded-full <?= $saldoMes >= 0 ? 'bg-green-400' : 'bg-rose-400' ?>"></span>
+
+                        <?= $saldoMes >= 0 ? 'Resultado positivo' : 'Resultado negativo' ?>
+
+                    </div>
+
                 </div>
 
-                <a href="transactions.php"
-                   class="text-accent text-sm font-semibold hover:text-green-300">
-                    Ver todas
-                </a>
-            </div>
+                <div class="grid gap-6 sm:grid-cols-3">
 
-            <?php if (count($ultimas) > 0): ?>
+                    <div class="border-b border-white/[0.06] pb-5 sm:border-b-0 sm:border-r sm:pb-0">
 
-                <div class="overflow-x-auto">
-                    <table class="w-full text-sm text-left">
+                        <div class="mb-3 flex items-center gap-2 text-xs font-medium text-slate-400">
+                            <i data-lucide="plus-circle" class="h-4 w-4 text-green-400"></i>
+                            Receitas
+                        </div>
 
-                        <thead class="text-muted border-b border-slate-700">
-                            <tr>
-                                <th class="py-3">Descrição</th>
-                                <th class="py-3">Categoria</th>
-                                <th class="py-3">Data</th>
-                                <th class="py-3 text-right">Valor</th>
-                            </tr>
-                        </thead>
+                        <p class="tabular text-xl font-bold tracking-tight text-green-300">
+                            <?= moeda($receitasMes) ?>
+                        </p>
 
-                        <tbody>
+                    </div>
 
-                            <?php foreach ($ultimas as $item): ?>
+                    <div class="border-b border-white/[0.06] pb-5 sm:border-b-0 sm:border-r sm:pb-0 sm:pl-6">
 
-                                <tr class="border-b border-slate-800 last:border-0">
+                        <div class="mb-3 flex items-center gap-2 text-xs font-medium text-slate-400">
+                            <i data-lucide="minus-circle" class="h-4 w-4 text-rose-400"></i>
+                            Despesas
+                        </div>
 
-                                    <td class="py-4 font-medium">
-                                        <?= htmlspecialchars($item['description']) ?>
-                                    </td>
+                        <p class="tabular text-xl font-bold tracking-tight text-rose-300">
+                            <?= moeda($despesasMes) ?>
+                        </p>
 
-                                    <td class="py-4 text-muted">
-                                        <?= htmlspecialchars($item['categoria']) ?>
-                                    </td>
+                    </div>
 
-                                    <td class="py-4 text-muted whitespace-nowrap">
-                                        <?= date('d/m/Y', strtotime($item['transaction_date'])) ?>
-                                    </td>
+                    <div class="sm:pl-6">
 
-                                    <td class="py-4 text-right font-semibold whitespace-nowrap <?= $item['type'] === 'income' ? 'text-green-400' : 'text-red-400' ?>">
-                                        <?= $item['type'] === 'income' ? '+' : '-' ?>
-                                        <?= moeda($item['amount']) ?>
-                                    </td>
+                        <div class="mb-3 flex items-center gap-2 text-xs font-medium text-slate-400">
+                            <i data-lucide="scale" class="h-4 w-4 text-slate-300"></i>
+                            Saldo do mês
+                        </div>
 
-                                </tr>
+                        <p class="tabular text-xl font-bold tracking-tight <?= $saldoMes >= 0 ? 'text-green-300' : 'text-rose-300' ?>">
+                            <?= moeda($saldoMes) ?>
+                        </p>
 
-                            <?php endforeach; ?>
+                    </div>
 
-                        </tbody>
-
-                    </table>
                 </div>
 
-            <?php else: ?>
+            </section>
 
-                <p class="text-muted text-sm text-center py-6">
-                    Nenhuma movimentação cadastrada.
-                </p>
+            <footer class="py-8 text-center text-xs text-slate-600">
+                MoneyFlow © <?= date('Y') ?> — Controle suas finanças com inteligência.
+            </footer>
 
-            <?php endif; ?>
-
-        </section>
-
-        <footer class="text-center text-muted text-xs mt-8">
-            MoneyFlow • Balanço financeiro acumulado
-        </footer>
+        </div>
 
     </main>
 
@@ -609,110 +1009,45 @@ $cores = [
 <script>
     lucide.createIcons();
 
-    Chart.defaults.color = '#8492a6';
-    Chart.defaults.font.family = 'Inter';
+    const sidebar = document.getElementById('sidebar');
+    const menuButton = document.getElementById('menuButton');
+    const mobileOverlay = document.getElementById('mobileOverlay');
 
-    const labelsHistorico = <?= json_encode($labelsHistorico) ?>;
-    const receitasHistorico = <?= json_encode($receitasHistorico) ?>;
-    const despesasHistorico = <?= json_encode($despesasHistorico) ?>;
+    function closeMenu() {
+        sidebar.classList.remove('open');
+        mobileOverlay.classList.remove('open');
+        document.body.classList.remove('menu-open');
 
-    const labelsDespesas = <?= json_encode($labelsDespesas, JSON_UNESCAPED_UNICODE) ?>;
-    const valoresDespesas = <?= json_encode($valoresDespesas) ?>;
+        menuButton.setAttribute('aria-expanded', 'false');
+        menuButton.setAttribute('aria-label', 'Abrir menu');
+    }
 
-    const cores = <?= json_encode($cores) ?>;
+    menuButton.addEventListener('click', () => {
+        const isOpen = sidebar.classList.toggle('open');
 
-    // Evolução financeira
-    new Chart(document.getElementById('graficoHistorico'), {
-        type: 'line',
+        mobileOverlay.classList.toggle('open', isOpen);
+        document.body.classList.toggle('menu-open', isOpen);
 
-        data: {
-            labels: labelsHistorico,
+        menuButton.setAttribute('aria-expanded', String(isOpen));
+        menuButton.setAttribute(
+            'aria-label',
+            isOpen ? 'Fechar menu' : 'Abrir menu'
+        );
+    });
 
-            datasets: [
-                {
-                    label: 'Receitas',
-                    data: receitasHistorico,
-                    borderColor: '#22c55e',
-                    backgroundColor: 'rgba(34,197,94,0.10)',
-                    fill: true,
-                    tension: 0.35
-                },
-                {
-                    label: 'Despesas',
-                    data: despesasHistorico,
-                    borderColor: '#ef4444',
-                    backgroundColor: 'rgba(239,68,68,0.08)',
-                    fill: true,
-                    tension: 0.35
-                }
-            ]
-        },
+    mobileOverlay.addEventListener('click', closeMenu);
 
-        options: {
-            responsive: true,
-            maintainAspectRatio: false,
-
-            plugins: {
-                legend: {
-                    position: 'bottom',
-                    labels: {
-                        usePointStyle: true,
-                        padding: 20
-                    }
-                }
-            },
-
-            scales: {
-                x: {
-                    grid: { display: false }
-                },
-
-                y: {
-                    beginAtZero: true,
-                    grid: { color: '#263247' }
-                }
-            }
+    document.addEventListener('keydown', (event) => {
+        if (event.key === 'Escape') {
+            closeMenu();
         }
     });
 
-    // Despesas por categoria
-    const elementoDespesas = document.getElementById('graficoDespesas');
-
-    if (elementoDespesas && valoresDespesas.length > 0) {
-
-        new Chart(elementoDespesas, {
-            type: 'doughnut',
-
-            data: {
-                labels: labelsDespesas,
-
-                datasets: [{
-                    data: valoresDespesas,
-                    backgroundColor: cores,
-                    borderColor: '#151f32',
-                    borderWidth: 3,
-                    hoverOffset: 8
-                }]
-            },
-
-            options: {
-                responsive: true,
-                maintainAspectRatio: false,
-                cutout: '65%',
-
-                plugins: {
-                    legend: {
-                        position: 'bottom',
-                        labels: {
-                            usePointStyle: true,
-                            padding: 18
-                        }
-                    }
-                }
-            }
-        });
-
-    }
+    window.addEventListener('resize', () => {
+        if (window.innerWidth >= 768) {
+            closeMenu();
+        }
+    });
 </script>
 
 </body>
