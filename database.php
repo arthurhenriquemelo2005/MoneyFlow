@@ -1,10 +1,10 @@
 
 <?php
 
-$host = 'localhost';
-$dbname = 'moneyflow';
-$username = 'root';
-$password = 'root';
+$host = 'XXXX';
+$dbname = 'XXX';
+$username = 'XXX';
+$password = 'XXXX';
 
 try {
     $pdo = new PDO(
