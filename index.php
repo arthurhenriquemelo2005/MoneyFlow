@@ -1,40 +1,39 @@
 
 <?php
-session_start();
 require_once 'database.php';
 
-date_default_timezone_set('America/Sao_Paulo');
+// Buscar usuário
+$email = 'arthur@bjj.com';
 
-// Identificar Arthur temporariamente
-$stmt = $pdo->prepare("SELECT id, name FROM users WHERE email = ?");
-$stmt->execute(['arthur@bjj.com']);
+$stmt = $pdo->prepare("SELECT * FROM users WHERE email = ?");
+$stmt->execute([$email]);
 $user = $stmt->fetch();
 
 if (!$user) {
-    die('Usuário não encontrado. Confira o cadastro.');
+    die("Usuário não encontrado.");
 }
 
-$userId = (int) $user['id'];
-$userName = $user['name'];
+$userId = $user['id'];
 
-$inicioMes = date('Y-m-01');
+// Mês atual
+$mesAtual = date('m');
+$anoAtual = date('Y');
+
+$inicioMes = "$anoAtual-$mesAtual-01";
 $fimMes = date('Y-m-t');
 
-// Saldo total
+// Saldo total acumulado
 $stmt = $pdo->prepare("
     SELECT
-        COALESCE(SUM(
-            CASE
-                WHEN type = 'income' THEN amount
-                WHEN type = 'expense' THEN -amount
-                ELSE 0
-            END
-        ), 0)
+        COALESCE(SUM(CASE WHEN type = 'income' THEN amount ELSE 0 END), 0) AS receitas,
+        COALESCE(SUM(CASE WHEN type = 'expense' THEN amount ELSE 0 END), 0) AS despesas
     FROM transactions
     WHERE user_id = ?
 ");
 $stmt->execute([$userId]);
-$saldo = (float) $stmt->fetchColumn();
+$totais = $stmt->fetch();
+
+$saldoTotal = $totais['receitas'] - $totais['despesas'];
 
 // Receitas do mês
 $stmt = $pdo->prepare("
@@ -45,7 +44,7 @@ $stmt = $pdo->prepare("
     AND transaction_date BETWEEN ? AND ?
 ");
 $stmt->execute([$userId, $inicioMes, $fimMes]);
-$receitasMes = (float) $stmt->fetchColumn();
+$receitasMes = $stmt->fetchColumn();
 
 // Despesas do mês
 $stmt = $pdo->prepare("
@@ -56,9 +55,9 @@ $stmt = $pdo->prepare("
     AND transaction_date BETWEEN ? AND ?
 ");
 $stmt->execute([$userId, $inicioMes, $fimMes]);
-$despesasMes = (float) $stmt->fetchColumn();
+$despesasMes = $stmt->fetchColumn();
 
-// Quantidade de movimentações do mês
+// Quantidade de transações do mês
 $stmt = $pdo->prepare("
     SELECT COUNT(*)
     FROM transactions
@@ -66,14 +65,14 @@ $stmt = $pdo->prepare("
     AND transaction_date BETWEEN ? AND ?
 ");
 $stmt->execute([$userId, $inicioMes, $fimMes]);
-$totalMovimentacoes = (int) $stmt->fetchColumn();
+$totalTransacoes = $stmt->fetchColumn();
 
-// Últimas movimentações
+// Últimas transações
 $stmt = $pdo->prepare("
     SELECT
         t.*,
         c.name AS category_name,
-        c.color AS category_color
+        c.icon AS category_icon
     FROM transactions t
     LEFT JOIN categories c ON c.id = t.category_id
     WHERE t.user_id = ?
@@ -86,96 +85,89 @@ $ultimasTransacoes = $stmt->fetchAll();
 // Despesas por categoria no mês
 $stmt = $pdo->prepare("
     SELECT
-        c.name,
-        c.color,
+        COALESCE(c.name, 'Sem categoria') AS categoria,
         SUM(t.amount) AS total
     FROM transactions t
     LEFT JOIN categories c ON c.id = t.category_id
     WHERE t.user_id = ?
     AND t.type = 'expense'
     AND t.transaction_date BETWEEN ? AND ?
-    GROUP BY c.id, c.name, c.color
+    GROUP BY c.id, c.name
     ORDER BY total DESC
 ");
 $stmt->execute([$userId, $inicioMes, $fimMes]);
 $despesasCategorias = $stmt->fetchAll();
 
-// Últimos seis meses
-$meses = [];
-$valoresReceitas = [];
-$valoresDespesas = [];
+// Histórico dos últimos 6 meses
+$historico = [];
 
 for ($i = 5; $i >= 0; $i--) {
-    $mesData = new DateTime("first day of this month");
-    $mesData->modify("-$i months");
+    $data = new DateTime("first day of this month");
+    $data->modify("-$i months");
 
-    $chave = $mesData->format('Y-m');
-    $meses[$chave] = $mesData->format('M/Y');
-    $valoresReceitas[$chave] = 0;
-    $valoresDespesas[$chave] = 0;
-}
+    $inicio = $data->format('Y-m-01');
+    $fim = $data->format('Y-m-t');
 
-$dataInicio = array_key_first($meses) . '-01';
+    $stmt = $pdo->prepare("
+        SELECT
+            COALESCE(SUM(CASE WHEN type = 'income' THEN amount ELSE 0 END), 0) AS receitas,
+            COALESCE(SUM(CASE WHEN type = 'expense' THEN amount ELSE 0 END), 0) AS despesas
+        FROM transactions
+        WHERE user_id = ?
+        AND transaction_date BETWEEN ? AND ?
+    ");
 
-$stmt = $pdo->prepare("
-    SELECT
-        DATE_FORMAT(transaction_date, '%Y-%m') AS mes,
-        type,
-        SUM(amount) AS total
-    FROM transactions
-    WHERE user_id = ?
-    AND transaction_date >= ?
-    AND transaction_date <= ?
-    GROUP BY mes, type
-    ORDER BY mes
-");
-$stmt->execute([$userId, $dataInicio, date('Y-m-d')]);
-$dadosMensais = $stmt->fetchAll();
+    $stmt->execute([$userId, $inicio, $fim]);
+    $dados = $stmt->fetch();
 
-foreach ($dadosMensais as $dado) {
-    if ($dado['type'] === 'income' && isset($valoresReceitas[$dado['mes']])) {
-        $valoresReceitas[$dado['mes']] = (float) $dado['total'];
-    }
-
-    if ($dado['type'] === 'expense' && isset($valoresDespesas[$dado['mes']])) {
-        $valoresDespesas[$dado['mes']] = (float) $dado['total'];
-    }
-}
-
-$labelsGrafico = array_values($meses);
-$dadosReceitas = array_values($valoresReceitas);
-$dadosDespesas = array_values($valoresDespesas);
-
-function e($value) {
-    return htmlspecialchars((string) $value, ENT_QUOTES, 'UTF-8');
+    $historico[] = [
+        'mes' => $data->format('M'),
+        'receitas' => (float) $dados['receitas'],
+        'despesas' => (float) $dados['despesas']
+    ];
 }
 
 function moeda($valor) {
-    return 'R$ ' . number_format((float) $valor, 2, ',', '.');
+    return 'R$ ' . number_format((float)$valor, 2, ',', '.');
 }
 
-$nomeMes = [
-    1 => 'Janeiro', 2 => 'Fevereiro', 3 => 'Março',
-    4 => 'Abril', 5 => 'Maio', 6 => 'Junho',
-    7 => 'Julho', 8 => 'Agosto', 9 => 'Setembro',
-    10 => 'Outubro', 11 => 'Novembro', 12 => 'Dezembro'
-];
+$nome = htmlspecialchars($user['name']);
+$primeiroNome = explode(' ', trim($user['name']))[0];
+$primeiroNome = htmlspecialchars($primeiroNome);
 
-$mesAtual = $nomeMes[(int) date('n')] . ' de ' . date('Y');
+$mesNome = date('F Y');
+$meses = [
+    'January' => 'Janeiro',
+    'February' => 'Fevereiro',
+    'March' => 'Março',
+    'April' => 'Abril',
+    'May' => 'Maio',
+    'June' => 'Junho',
+    'July' => 'Julho',
+    'August' => 'Agosto',
+    'September' => 'Setembro',
+    'October' => 'Outubro',
+    'November' => 'Novembro',
+    'December' => 'Dezembro'
+];
+$mesNome = str_replace(array_keys($meses), array_values($meses), $mesNome);
+
+$labelsHistorico = array_column($historico, 'mes');
+$receitasHistorico = array_column($historico, 'receitas');
+$despesasHistorico = array_column($historico, 'despesas');
+
+$labelsCategorias = array_column($despesasCategorias, 'categoria');
+$valoresCategorias = array_map('floatval', array_column($despesasCategorias, 'total'));
 ?>
 
 <!DOCTYPE html>
 <html lang="pt-BR">
-
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-
     <title>MoneyFlow | Dashboard</title>
 
-    <!-- Tailwind CSS -->
     <script src="https://cdn.tailwindcss.com"></script>
-
     <script>
         tailwind.config = {
             theme: {
@@ -194,596 +186,423 @@ $mesAtual = $nomeMes[(int) date('n')] . ' de ' . date('Y');
         }
     </script>
 
-    <!-- Fonte -->
     <link rel="preconnect" href="https://fonts.googleapis.com">
-    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
 
-    <!-- Ícones -->
     <script src="https://unpkg.com/lucide@latest"></script>
-
-    <!-- Gráficos -->
     <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
-
-    <style>
-        body {
-            font-family: 'Inter', sans-serif;
-        }
-
-        .sidebar-link {
-            transition: all .2s;
-        }
-
-        .sidebar-link:hover,
-        .sidebar-link.active {
-            background: rgba(34, 197, 94, .10);
-            color: #22c55e;
-        }
-
-        .chart-container {
-            position: relative;
-            height: 280px;
-        }
-
-        .donut-container {
-            position: relative;
-            height: 250px;
-        }
-
-        .card-hover {
-            transition: transform .2s, border-color .2s;
-        }
-
-        .card-hover:hover {
-            transform: translateY(-3px);
-            border-color: #3b4d65;
-        }
-
-        ::-webkit-scrollbar {
-            width: 7px;
-            height: 7px;
-        }
-
-        ::-webkit-scrollbar-thumb {
-            background: #334155;
-            border-radius: 10px;
-        }
-    </style>
 </head>
 
-<body class="bg-dark text-slate-100 min-h-screen">
+<body class="bg-dark text-white font-sans min-h-screen">
 
-<div class="min-h-screen flex">
+<div class="flex min-h-screen">
 
-    <!-- SIDEBAR -->
-    <aside class="hidden lg:flex w-64 shrink-0 bg-[#101a2b] border-r border-slate-800/80 flex-col fixed inset-y-0 left-0 z-30">
+    <!-- MENU LATERAL -->
+    <aside class="w-64 bg-panel border-r border-white/5 flex flex-col fixed inset-y-0 left-0 z-40">
 
-        <div class="h-20 flex items-center px-7 border-b border-slate-800/80">
-            <div class="w-10 h-10 rounded-xl bg-green-500 flex items-center justify-center mr-3">
-                <i data-lucide="wallet" class="w-5 h-5 text-green-950"></i>
-            </div>
+        <div class="p-6 border-b border-white/5">
+            <div class="flex items-center gap-3">
+                <div class="w-10 h-10 rounded-xl bg-accent flex items-center justify-center">
+                    <i data-lucide="wallet" class="w-6 h-6 text-dark"></i>
+                </div>
 
-            <div>
-                <h1 class="font-extrabold text-lg tracking-tight">Money<span class="text-accent">Flow</span></h1>
-                <p class="text-[9px] text-muted tracking-[2px] font-bold">FINANCE CONTROL</p>
+                <div>
+                    <h1 class="text-xl font-bold">MoneyFlow</h1>
+                    <p class="text-xs text-muted">Controle financeiro</p>
+                </div>
             </div>
         </div>
 
-        <nav class="flex-1 px-4 py-7">
+        <div class="p-5 flex-1">
 
-            <p class="text-[10px] text-slate-500 font-bold tracking-widest px-3 mb-4">
-                MENU PRINCIPAL
+            <p class="text-xs uppercase tracking-wider text-muted font-semibold mb-4">
+                Menu principal
             </p>
 
-            <a href="index.php" class="sidebar-link active flex items-center gap-3 px-4 py-3 rounded-xl text-sm font-semibold mb-2">
-                <i data-lucide="layout-dashboard" class="w-4 h-4"></i>
-                Dashboard
-            </a>
+            <nav class="space-y-2">
 
-            <a href="transactions.php" class="sidebar-link flex items-center gap-3 px-4 py-3 rounded-xl text-sm text-slate-400 font-medium mb-2">
-                <i data-lucide="arrow-left-right" class="w-4 h-4"></i>
-                Movimentações
-            </a>
+                <a href="index.php"
+                   class="flex items-center gap-3 px-4 py-3 rounded-xl bg-accent/10 text-accent font-semibold">
+                    <i data-lucide="layout-dashboard" class="w-5 h-5"></i>
+                    <span>Dashboard</span>
+                </a>
 
-            <a href="categories.php" class="sidebar-link flex items-center gap-3 px-4 py-3 rounded-xl text-sm text-slate-400 font-medium mb-2">
-                <i data-lucide="tags" class="w-4 h-4"></i>
-                Categorias
-            </a>
+                <a href="transactions.php"
+                   class="flex items-center gap-3 px-4 py-3 rounded-xl text-muted hover:bg-white/5 hover:text-white transition">
+                    <i data-lucide="arrow-left-right" class="w-5 h-5"></i>
+                    <span>Transações</span>
+                </a>
 
-            <a href="reports.php" class="sidebar-link flex items-center gap-3 px-4 py-3 rounded-xl text-sm text-slate-400 font-medium mb-2">
-                <i data-lucide="chart-no-axes-combined" class="w-4 h-4"></i>
-                Relatórios
-            </a>
+                <a href="categories.php"
+                   class="flex items-center gap-3 px-4 py-3 rounded-xl text-muted hover:bg-white/5 hover:text-white transition">
+                    <i data-lucide="tags" class="w-5 h-5"></i>
+                    <span>Categorias</span>
+                </a>
 
-        </nav>
+                <a href="reports.php"
+                   class="flex items-center gap-3 px-4 py-3 rounded-xl text-muted hover:bg-white/5 hover:text-white transition">
+                    <i data-lucide="chart-no-axes-combined" class="w-5 h-5"></i>
+                    <span>Relatórios</span>
+                </a>
 
-        <div class="p-4 border-t border-slate-800/80">
-            <div class="flex items-center gap-3 p-3 rounded-xl bg-slate-800/50">
-                <div class="w-9 h-9 rounded-full bg-green-500/15 flex items-center justify-center text-accent font-bold text-sm">
-                    <?= e(strtoupper(substr($userName, 0, 1))) ?>
+                <a href="balance.php"
+                   class="flex items-center gap-3 px-4 py-3 rounded-xl text-muted hover:bg-white/5 hover:text-white transition">
+                    <i data-lucide="scale" class="w-5 h-5"></i>
+                    <span>Balanço</span>
+                </a>
+
+            </nav>
+
+        </div>
+
+        <!-- USUÁRIO -->
+        <div class="p-5 border-t border-white/5">
+            <div class="flex items-center gap-3">
+                <div class="w-10 h-10 rounded-full bg-accent/20 flex items-center justify-center text-accent font-bold">
+                    <?= strtoupper(substr($user['name'], 0, 1)) ?>
                 </div>
 
                 <div class="min-w-0">
-                    <p class="text-sm font-semibold truncate"><?= e($userName) ?></p>
-                    <p class="text-[10px] text-muted">Minha conta</p>
+                    <p class="font-semibold text-sm truncate"><?= $nome ?></p>
+                    <p class="text-xs text-muted">Minha conta</p>
                 </div>
             </div>
         </div>
 
     </aside>
 
-    <!-- CONTEÚDO -->
-    <main class="flex-1 min-w-0 lg:ml-64">
+    <!-- CONTEÚDO PRINCIPAL -->
+    <main class="flex-1 ml-64 p-8">
 
-        <!-- TOPBAR -->
-        <header class="h-20 px-5 md:px-8 flex items-center justify-between border-b border-slate-800/80 bg-[#0d1627]/80">
-
+        <!-- CABEÇALHO -->
+        <header class="flex flex-wrap justify-between items-center gap-4 mb-8">
             <div>
-                <p class="text-xs text-muted">Bem-vindo de volta,</p>
-                <h2 class="font-bold text-lg"><?= e($userName) ?> 👋</h2>
-            </div>
-
-            <div class="flex items-center gap-3">
-
-                <span class="hidden sm:flex items-center gap-2 text-xs text-muted bg-slate-800/60 px-3 py-2 rounded-lg">
-                    <i data-lucide="calendar-days" class="w-4 h-4"></i>
-                    <?= date('d/m/Y') ?>
-                </span>
-
-                <a href="transactions.php" class="flex items-center gap-2 bg-accent hover:bg-green-500 text-green-950 text-xs font-bold px-4 py-3 rounded-xl transition">
-                    <i data-lucide="plus" class="w-4 h-4"></i>
-                    <span class="hidden sm:inline">Nova movimentação</span>
-                    <span class="sm:hidden">Adicionar</span>
-                </a>
-
-            </div>
-
-        </header>
-
-        <div class="p-5 md:p-8 max-w-[1500px] mx-auto">
-
-            <!-- TÍTULO -->
-            <div class="mb-8">
-                <span class="text-accent text-[10px] font-extrabold tracking-[2px]">
-                    VISÃO GERAL
-                </span>
-
-                <h1 class="text-2xl md:text-3xl font-extrabold mt-2 tracking-tight">
-                    Seu painel financeiro
-                </h1>
-
-                <p class="text-muted text-sm mt-2">
-                    Aqui está o resumo da sua vida financeira.
+                <h2 class="text-2xl font-bold">
+                    Olá, <?= $primeiroNome ?>!
+                </h2>
+                <p class="text-muted mt-1">
+                    Aqui está o resumo das suas finanças.
                 </p>
             </div>
 
-            <!-- CARDS -->
-            <div class="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-4 mb-8">
+            <a href="transactions.php"
+               class="inline-flex items-center gap-2 bg-accent hover:bg-green-400 text-dark font-semibold px-5 py-3 rounded-xl transition">
+                <i data-lucide="plus" class="w-5 h-5"></i>
+                Nova transação
+            </a>
+        </header>
 
-                <!-- SALDO -->
-                <div class="card-hover bg-panel border border-slate-700/60 rounded-2xl p-5">
-                    <div class="flex items-center justify-between mb-5">
-                        <span class="text-xs text-muted font-medium">Saldo total</span>
-                        <div class="w-10 h-10 rounded-xl bg-green-500/10 text-accent flex items-center justify-center">
-                            <i data-lucide="wallet" class="w-5 h-5"></i>
-                        </div>
+        <!-- RESUMO FINANCEIRO -->
+        <section class="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-5 mb-8">
+
+            <!-- SALDO -->
+            <div class="bg-panel border border-white/5 rounded-2xl p-6">
+                <div class="flex justify-between items-center mb-5">
+                    <span class="text-muted text-sm">Saldo acumulado</span>
+                    <div class="w-10 h-10 rounded-xl bg-blue-500/10 flex items-center justify-center">
+                        <i data-lucide="wallet" class="w-5 h-5 text-blue-400"></i>
                     </div>
+                </div>
 
-                    <h2 class="text-2xl font-extrabold tracking-tight <?= $saldo >= 0 ? 'text-white' : 'text-rose-400' ?>">
-                        <?= moeda($saldo) ?>
-                    </h2>
+                <h3 class="text-3xl font-bold <?= $saldoTotal >= 0 ? 'text-white' : 'text-red-400' ?>">
+                    <?= moeda($saldoTotal) ?>
+                </h3>
 
-                    <p class="text-[11px] text-muted mt-3">
-                        Receitas menos despesas acumuladas
+                <p class="text-xs text-muted mt-2">Resultado de todas as transações</p>
+            </div>
+
+            <!-- RECEITAS -->
+            <div class="bg-panel border border-white/5 rounded-2xl p-6">
+                <div class="flex justify-between items-center mb-5">
+                    <span class="text-muted text-sm">Receitas do mês</span>
+                    <div class="w-10 h-10 rounded-xl bg-green-500/10 flex items-center justify-center">
+                        <i data-lucide="trending-up" class="w-5 h-5 text-green-400"></i>
+                    </div>
+                </div>
+
+                <h3 class="text-3xl font-bold text-green-400">
+                    <?= moeda($receitasMes) ?>
+                </h3>
+
+                <p class="text-xs text-muted mt-2"><?= $mesNome ?></p>
+            </div>
+
+            <!-- DESPESAS -->
+            <div class="bg-panel border border-white/5 rounded-2xl p-6">
+                <div class="flex justify-between items-center mb-5">
+                    <span class="text-muted text-sm">Despesas do mês</span>
+                    <div class="w-10 h-10 rounded-xl bg-red-500/10 flex items-center justify-center">
+                        <i data-lucide="trending-down" class="w-5 h-5 text-red-400"></i>
+                    </div>
+                </div>
+
+                <h3 class="text-3xl font-bold text-red-400">
+                    <?= moeda($despesasMes) ?>
+                </h3>
+
+                <p class="text-xs text-muted mt-2"><?= $mesNome ?></p>
+            </div>
+
+        </section>
+
+        <!-- INFORMAÇÕES DO MÊS -->
+        <section class="bg-panel border border-white/5 rounded-2xl p-6 mb-8">
+            <div class="flex flex-wrap justify-between items-center gap-3">
+                <div>
+                    <h3 class="font-bold text-lg">Movimentação do mês</h3>
+                    <p class="text-sm text-muted mt-1">
+                        Resumo das suas movimentações em <?= $mesNome ?>.
                     </p>
                 </div>
 
-                <!-- RECEITAS -->
-                <div class="card-hover bg-panel border border-slate-700/60 rounded-2xl p-5">
-                    <div class="flex items-center justify-between mb-5">
-                        <span class="text-xs text-muted font-medium">Receitas do mês</span>
-                        <div class="w-10 h-10 rounded-xl bg-green-500/10 text-green-400 flex items-center justify-center">
-                            <i data-lucide="trending-up" class="w-5 h-5"></i>
-                        </div>
-                    </div>
+                <div class="text-sm text-muted">
+                    <span class="text-white font-semibold"><?= $totalTransacoes ?></span>
+                    transações registradas
+                </div>
+            </div>
 
-                    <h2 class="text-2xl font-extrabold tracking-tight text-green-400">
-                        <?= moeda($receitasMes) ?>
-                    </h2>
+            <div class="grid grid-cols-1 md:grid-cols-3 gap-5 mt-6">
 
-                    <p class="text-[11px] text-muted mt-3">
-                        Entradas em <?= e($mesAtual) ?>
-                    </p>
+                <div>
+                    <p class="text-sm text-muted mb-1">Total de receitas</p>
+                    <p class="text-xl font-bold text-green-400"><?= moeda($receitasMes) ?></p>
                 </div>
 
-                <!-- DESPESAS -->
-                <div class="card-hover bg-panel border border-slate-700/60 rounded-2xl p-5">
-                    <div class="flex items-center justify-between mb-5">
-                        <span class="text-xs text-muted font-medium">Despesas do mês</span>
-                        <div class="w-10 h-10 rounded-xl bg-rose-500/10 text-rose-400 flex items-center justify-center">
-                            <i data-lucide="trending-down" class="w-5 h-5"></i>
-                        </div>
-                    </div>
-
-                    <h2 class="text-2xl font-extrabold tracking-tight text-rose-400">
-                        <?= moeda($despesasMes) ?>
-                    </h2>
-
-                    <p class="text-[11px] text-muted mt-3">
-                        Saídas em <?= e($mesAtual) ?>
-                    </p>
+                <div>
+                    <p class="text-sm text-muted mb-1">Total de despesas</p>
+                    <p class="text-xl font-bold text-red-400"><?= moeda($despesasMes) ?></p>
                 </div>
 
-                <!-- MOVIMENTAÇÕES -->
-                <div class="card-hover bg-panel border border-slate-700/60 rounded-2xl p-5">
-                    <div class="flex items-center justify-between mb-5">
-                        <span class="text-xs text-muted font-medium">Movimentações do mês</span>
-                        <div class="w-10 h-10 rounded-xl bg-blue-500/10 text-blue-400 flex items-center justify-center">
-                            <i data-lucide="arrow-left-right" class="w-5 h-5"></i>
-                        </div>
-                    </div>
-
-                    <h2 class="text-2xl font-extrabold tracking-tight">
-                        <?= $totalMovimentacoes ?>
-                    </h2>
-
-                    <p class="text-[11px] text-muted mt-3">
-                        Lançamentos neste mês
+                <div>
+                    <p class="text-sm text-muted mb-1">Resultado do mês</p>
+                    <p class="text-xl font-bold <?= ($receitasMes - $despesasMes) >= 0 ? 'text-green-400' : 'text-red-400' ?>">
+                        <?= moeda($receitasMes - $despesasMes) ?>
                     </p>
                 </div>
 
             </div>
+        </section>
 
-            <!-- GRÁFICOS -->
-            <div class="grid grid-cols-1 xl:grid-cols-3 gap-5 mb-8">
+        <!-- GRÁFICOS -->
+        <section class="grid grid-cols-1 xl:grid-cols-3 gap-5 mb-8">
 
-                <!-- RECEITAS X DESPESAS -->
-                <section class="xl:col-span-2 bg-panel border border-slate-700/60 rounded-2xl p-5 md:p-6">
+            <div class="xl:col-span-2 bg-panel border border-white/5 rounded-2xl p-6">
+                <div class="mb-6">
+                    <h3 class="font-bold text-lg">Evolução financeira</h3>
+                    <p class="text-sm text-muted mt-1">Receitas e despesas dos últimos 6 meses</p>
+                </div>
 
-                    <div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 mb-6">
-                        <div>
-                            <h2 class="font-bold text-base">Receitas x Despesas</h2>
-                            <p class="text-xs text-muted mt-1">Comparativo dos últimos 6 meses</p>
-                        </div>
+                <div class="h-72">
+                    <canvas id="graficoHistorico"></canvas>
+                </div>
+            </div>
 
-                        <div class="flex items-center gap-4 text-[10px] text-muted">
-                            <span class="flex items-center gap-2">
-                                <span class="w-2 h-2 rounded-full bg-green-500"></span>
-                                Receitas
-                            </span>
+            <div class="bg-panel border border-white/5 rounded-2xl p-6">
+                <div class="mb-6">
+                    <h3 class="font-bold text-lg">Despesas por categoria</h3>
+                    <p class="text-sm text-muted mt-1">Distribuição no mês atual</p>
+                </div>
 
-                            <span class="flex items-center gap-2">
-                                <span class="w-2 h-2 rounded-full bg-rose-400"></span>
-                                Despesas
-                            </span>
-                        </div>
+                <?php if (count($despesasCategorias) > 0): ?>
+                    <div class="h-56">
+                        <canvas id="graficoCategorias"></canvas>
                     </div>
 
-                    <div class="chart-container">
-                        <canvas id="monthlyChart"></canvas>
+                    <div class="mt-5 space-y-3">
+                        <?php foreach ($despesasCategorias as $categoria): ?>
+                            <div class="flex justify-between items-center gap-3 text-sm">
+                                <span class="text-muted truncate">
+                                    <?= htmlspecialchars($categoria['categoria']) ?>
+                                </span>
+                                <span class="font-semibold whitespace-nowrap">
+                                    <?= moeda($categoria['total']) ?>
+                                </span>
+                            </div>
+                        <?php endforeach; ?>
                     </div>
-
-                </section>
-
-                <!-- DESPESAS POR CATEGORIA -->
-                <section class="bg-panel border border-slate-700/60 rounded-2xl p-5 md:p-6">
-
-                    <div class="mb-5">
-                        <h2 class="font-bold text-base">Despesas por categoria</h2>
-                        <p class="text-xs text-muted mt-1">Distribuição deste mês</p>
+                <?php else: ?>
+                    <div class="h-56 flex flex-col items-center justify-center text-center">
+                        <i data-lucide="pie-chart" class="w-10 h-10 text-muted mb-3"></i>
+                        <p class="text-muted text-sm">Nenhuma despesa registrada neste mês.</p>
                     </div>
+                <?php endif; ?>
+            </div>
 
-                    <?php if (count($despesasCategorias) > 0): ?>
+        </section>
 
-                        <div class="donut-container">
-                            <canvas id="categoryChart"></canvas>
-                        </div>
+        <!-- ÚLTIMAS TRANSAÇÕES -->
+        <section class="bg-panel border border-white/5 rounded-2xl p-6">
 
-                        <div class="space-y-3 mt-5">
+            <div class="flex flex-wrap justify-between items-center gap-3 mb-6">
+                <div>
+                    <h3 class="font-bold text-lg">Últimas transações</h3>
+                    <p class="text-sm text-muted mt-1">Suas movimentações mais recentes.</p>
+                </div>
 
-                            <?php foreach ($despesasCategorias as $categoria): ?>
+                <a href="transactions.php"
+                   class="text-accent text-sm font-semibold hover:text-green-400 transition">
+                    Ver todas
+                </a>
+            </div>
 
-                                <div class="flex items-center justify-between gap-3">
-                                    <div class="flex items-center gap-2 min-w-0">
-                                        <span
-                                            class="w-2.5 h-2.5 rounded-full shrink-0"
-                                            style="background: <?= e($categoria['color'] ?: '#64748b') ?>"
-                                        ></span>
+            <?php if (count($ultimasTransacoes) > 0): ?>
 
-                                        <span class="text-xs text-slate-300 truncate">
-                                            <?= e($categoria['name'] ?? 'Sem categoria') ?>
-                                        </span>
-                                    </div>
+                <div class="overflow-x-auto">
+                    <table class="w-full text-sm text-left">
+                        <thead>
+                            <tr class="text-muted border-b border-white/5">
+                                <th class="pb-4 font-medium">Descrição</th>
+                                <th class="pb-4 font-medium">Categoria</th>
+                                <th class="pb-4 font-medium">Data</th>
+                                <th class="pb-4 font-medium text-right">Valor</th>
+                            </tr>
+                        </thead>
 
-                                    <strong class="text-xs text-slate-200 whitespace-nowrap">
-                                        <?= moeda($categoria['total']) ?>
-                                    </strong>
-                                </div>
+                        <tbody>
+                            <?php foreach ($ultimasTransacoes as $transacao): ?>
+                                <tr class="border-b border-white/5 last:border-0">
+                                    <td class="py-4 font-medium">
+                                        <?= htmlspecialchars($transacao['description']) ?>
+                                    </td>
 
+                                    <td class="py-4 text-muted">
+                                        <?= htmlspecialchars($transacao['category_name'] ?? 'Sem categoria') ?>
+                                    </td>
+
+                                    <td class="py-4 text-muted whitespace-nowrap">
+                                        <?= date('d/m/Y', strtotime($transacao['transaction_date'])) ?>
+                                    </td>
+
+                                    <td class="py-4 text-right font-semibold whitespace-nowrap <?= $transacao['type'] === 'income' ? 'text-green-400' : 'text-red-400' ?>">
+                                        <?= $transacao['type'] === 'income' ? '+' : '-' ?>
+                                        <?= moeda($transacao['amount']) ?>
+                                    </td>
+                                </tr>
                             <?php endforeach; ?>
+                        </tbody>
+                    </table>
+                </div>
 
-                        </div>
+            <?php else: ?>
 
-                    <?php else: ?>
+                <div class="py-12 text-center">
+                    <i data-lucide="receipt" class="w-10 h-10 text-muted mx-auto mb-3"></i>
+                    <p class="text-muted">Nenhuma transação registrada ainda.</p>
 
-                        <div class="h-[250px] flex flex-col items-center justify-center text-center">
-                            <i data-lucide="chart-pie" class="w-10 h-10 text-slate-600 mb-4"></i>
-                            <p class="text-sm font-semibold text-slate-300">Sem despesas ainda</p>
-                            <p class="text-xs text-muted mt-2">As categorias aparecerão aqui.</p>
-                        </div>
-
-                    <?php endif; ?>
-
-                </section>
-
-            </div>
-
-            <!-- ÚLTIMAS MOVIMENTAÇÕES -->
-            <section class="bg-panel border border-slate-700/60 rounded-2xl p-5 md:p-6">
-
-                <div class="flex items-center justify-between gap-3 mb-6">
-                    <div>
-                        <h2 class="font-bold text-base">Últimas movimentações</h2>
-                        <p class="text-xs text-muted mt-1">Seus lançamentos mais recentes</p>
-                    </div>
-
-                    <a href="transactions.php" class="text-xs text-accent font-semibold hover:text-green-300 transition whitespace-nowrap">
-                        Ver todas →
+                    <a href="transactions.php"
+                       class="inline-flex items-center gap-2 mt-4 text-accent font-semibold hover:text-green-400">
+                        <i data-lucide="plus" class="w-4 h-4"></i>
+                        Adicionar primeira transação
                     </a>
                 </div>
 
-                <?php if (count($ultimasTransacoes) > 0): ?>
+            <?php endif; ?>
 
-                    <div class="overflow-x-auto">
+        </section>
 
-                        <table class="w-full min-w-[600px] text-left">
-
-                            <thead>
-                                <tr class="text-[10px] uppercase tracking-wider text-muted border-b border-slate-700">
-                                    <th class="pb-4 font-bold">Descrição</th>
-                                    <th class="pb-4 font-bold">Categoria</th>
-                                    <th class="pb-4 font-bold">Data</th>
-                                    <th class="pb-4 font-bold">Tipo</th>
-                                    <th class="pb-4 font-bold text-right">Valor</th>
-                                </tr>
-                            </thead>
-
-                            <tbody>
-
-                                <?php foreach ($ultimasTransacoes as $item): ?>
-
-                                    <tr class="border-b border-slate-700/50 last:border-0 hover:bg-white/[.02] transition">
-
-                                        <td class="py-4">
-                                            <div class="flex items-center gap-3">
-                                                <div class="w-9 h-9 rounded-xl flex items-center justify-center <?= $item['type'] === 'income' ? 'bg-green-500/10 text-green-400' : 'bg-rose-500/10 text-rose-400' ?>">
-                                                    <i data-lucide="<?= $item['type'] === 'income' ? 'trending-up' : 'trending-down' ?>" class="w-4 h-4"></i>
-                                                </div>
-
-                                                <span class="text-sm font-semibold">
-                                                    <?= e($item['description']) ?>
-                                                </span>
-                                            </div>
-                                        </td>
-
-                                        <td class="py-4 text-xs text-slate-400">
-                                            <?= e($item['category_name'] ?? 'Sem categoria') ?>
-                                        </td>
-
-                                        <td class="py-4 text-xs text-slate-400">
-                                            <?= date('d/m/Y', strtotime($item['transaction_date'])) ?>
-                                        </td>
-
-                                        <td class="py-4">
-                                            <?php if ($item['type'] === 'income'): ?>
-                                                <span class="text-[10px] font-bold text-green-400 bg-green-500/10 px-2.5 py-1.5 rounded-full">
-                                                    Receita
-                                                </span>
-                                            <?php else: ?>
-                                                <span class="text-[10px] font-bold text-rose-400 bg-rose-500/10 px-2.5 py-1.5 rounded-full">
-                                                    Despesa
-                                                </span>
-                                            <?php endif; ?>
-                                        </td>
-
-                                        <td class="py-4 text-right">
-                                            <strong class="text-sm <?= $item['type'] === 'income' ? 'text-green-400' : 'text-rose-400' ?>">
-                                                <?= $item['type'] === 'income' ? '+' : '-' ?>
-                                                <?= moeda($item['amount']) ?>
-                                            </strong>
-                                        </td>
-
-                                    </tr>
-
-                                <?php endforeach; ?>
-
-                            </tbody>
-
-                        </table>
-
-                    </div>
-
-                <?php else: ?>
-
-                    <div class="py-12 text-center">
-                        <div class="w-14 h-14 rounded-2xl bg-slate-800 flex items-center justify-center mx-auto mb-4 text-slate-500">
-                            <i data-lucide="receipt" class="w-7 h-7"></i>
-                        </div>
-
-                        <h3 class="font-semibold text-sm">Nenhuma movimentação cadastrada</h3>
-
-                        <p class="text-xs text-muted mt-2 mb-5">
-                            Comece adicionando sua primeira receita ou despesa.
-                        </p>
-
-                        <a href="transactions.php" class="inline-flex items-center gap-2 bg-accent text-green-950 font-bold text-xs px-4 py-3 rounded-xl hover:bg-green-500 transition">
-                            <i data-lucide="plus" class="w-4 h-4"></i>
-                            Adicionar movimentação
-                        </a>
-                    </div>
-
-                <?php endif; ?>
-
-            </section>
-
-            <footer class="text-center text-slate-600 text-[11px] mt-8">
-                MoneyFlow © <?= date('Y') ?> — Controle financeiro simplificado.
-            </footer>
-
-        </div>
+        <footer class="text-center text-muted text-xs py-8">
+            MoneyFlow © <?= date('Y') ?> — Controle suas finanças com inteligência.
+        </footer>
 
     </main>
 
 </div>
 
-<!-- GRÁFICOS -->
 <script>
-lucide.createIcons();
+    lucide.createIcons();
 
-const labels = <?= json_encode($labelsGrafico, JSON_UNESCAPED_UNICODE) ?>;
-const receitas = <?= json_encode($dadosReceitas) ?>;
-const despesas = <?= json_encode($dadosDespesas) ?>;
+    // Gráfico de evolução financeira
+    const historicoLabels = <?= json_encode($labelsHistorico) ?>;
+    const receitasHistorico = <?= json_encode($receitasHistorico) ?>;
+    const despesasHistorico = <?= json_encode($despesasHistorico) ?>;
 
-const chartText = '#8492a6';
-const chartGrid = 'rgba(132, 146, 166, 0.12)';
-
-// Gráfico mensal
-const monthlyCanvas = document.getElementById('monthlyChart');
-
-new Chart(monthlyCanvas, {
-    type: 'bar',
-
-    data: {
-        labels: labels,
-
-        datasets: [
-            {
-                label: 'Receitas',
-                data: receitas,
-                backgroundColor: '#22c55e',
-                borderRadius: 6,
-                maxBarThickness: 22
-            },
-            {
-                label: 'Despesas',
-                data: despesas,
-                backgroundColor: '#fb7185',
-                borderRadius: 6,
-                maxBarThickness: 22
-            }
-        ]
-    },
-
-    options: {
-        responsive: true,
-        maintainAspectRatio: false,
-
-        plugins: {
-            legend: {
-                display: false
-            },
-
-            tooltip: {
-                callbacks: {
-                    label: function(context) {
-                        return context.dataset.label + ': ' +
-                            Number(context.raw).toLocaleString('pt-BR', {
-                                style: 'currency',
-                                currency: 'BRL'
-                            });
-                    }
+    new Chart(document.getElementById('graficoHistorico'), {
+        type: 'bar',
+        data: {
+            labels: historicoLabels,
+            datasets: [
+                {
+                    label: 'Receitas',
+                    data: receitasHistorico,
+                    backgroundColor: '#22c55e',
+                    borderRadius: 6
+                },
+                {
+                    label: 'Despesas',
+                    data: despesasHistorico,
+                    backgroundColor: '#ef4444',
+                    borderRadius: 6
                 }
-            }
+            ]
         },
-
-        scales: {
-            x: {
-                grid: {
-                    display: false
-                },
-                ticks: {
-                    color: chartText,
-                    font: {
-                        size: 10
+        options: {
+            responsive: true,
+            maintainAspectRatio: false,
+            plugins: {
+                legend: {
+                    labels: {
+                        color: '#8492a6'
                     }
-                },
-                border: {
-                    display: false
                 }
             },
-
-            y: {
-                beginAtZero: true,
-                grid: {
-                    color: chartGrid
+            scales: {
+                x: {
+                    ticks: { color: '#8492a6' },
+                    grid: { display: false }
                 },
-                ticks: {
-                    color: chartText,
-                    font: {
-                        size: 10
+                y: {
+                    beginAtZero: true,
+                    ticks: {
+                        color: '#8492a6',
+                        callback: value => 'R$ ' + value
                     },
-                    callback: function(value) {
-                        return 'R$ ' + value.toLocaleString('pt-BR');
+                    grid: {
+                        color: 'rgba(255,255,255,0.05)'
+                    }
+                }
+            }
+        }
+    });
+
+    // Gráfico de despesas por categoria
+    const categoriasLabels = <?= json_encode($labelsCategorias) ?>;
+    const categoriasValores = <?= json_encode($valoresCategorias) ?>;
+
+    const elementoCategorias = document.getElementById('graficoCategorias');
+
+    if (elementoCategorias && categoriasLabels.length > 0) {
+        new Chart(elementoCategorias, {
+            type: 'doughnut',
+            data: {
+                labels: categoriasLabels,
+                datasets: [{
+                    data: categoriasValores,
+                    backgroundColor: [
+                        '#22c55e',
+                        '#3b82f6',
+                        '#f59e0b',
+                        '#ef4444',
+                        '#8b5cf6',
+                        '#06b6d4',
+                        '#ec4899',
+                        '#64748b'
+                    ],
+                    borderColor: '#151f32',
+                    borderWidth: 3
+                }]
+            },
+            options: {
+                responsive: true,
+                maintainAspectRatio: false,
+                plugins: {
+                    legend: {
+                        display: false
                     }
                 },
-                border: {
-                    display: false
-                }
+                cutout: '70%'
             }
-        }
+        });
     }
-});
-
-// Gráfico de categorias
-<?php if (count($despesasCategorias) > 0): ?>
-
-const categoryLabels = <?= json_encode(array_column($despesasCategorias, 'name'), JSON_UNESCAPED_UNICODE) ?>;
-const categoryValues = <?= json_encode(array_map('floatval', array_column($despesasCategorias, 'total'))) ?>;
-const categoryColors = <?= json_encode(array_map(function($item) {
-    return $item['color'] ?: '#64748b';
-}, $despesasCategorias)) ?>;
-
-new Chart(document.getElementById('categoryChart'), {
-    type: 'doughnut',
-
-    data: {
-        labels: categoryLabels,
-
-        datasets: [{
-            data: categoryValues,
-            backgroundColor: categoryColors,
-            borderColor: '#151f32',
-            borderWidth: 4,
-            hoverOffset: 6
-        }]
-    },
-
-    options: {
-        responsive: true,
-        maintainAspectRatio: false,
-        cutout: '72%',
-
-        plugins: {
-            legend: {
-                display: false
-            },
-
-            tooltip: {
-                callbacks: {
-                    label: function(context) {
-                        return context.label + ': ' +
-                            Number(context.raw).toLocaleString('pt-BR', {
-                                style: 'currency',
-                                currency: 'BRL'
-                            });
-                    }
-                }
-            }
-        }
-    }
-});
-
-<?php endif; ?>
 </script>
 
 </body>
