@@ -26,18 +26,23 @@ Mais do que desenvolver uma aplicação, este projeto também é uma oportunidad
 ## 🚀 Funcionalidades
 
 - [x] Dashboard financeiro.
-- [x] Visualização de saldo total.
+- [x] Visualização do saldo financeiro.
 - [x] Resumo de receitas e despesas.
-- [x] Cadastro de transações.
+- [x] Cadastro e gerenciamento de transações.
 - [x] Listagem de transações por data.
 - [x] Gerenciamento de categorias.
 - [x] Categorias de receitas e despesas.
 - [x] Cores automáticas para categorias.
 - [x] Ícones Lucide definidos automaticamente.
 - [x] Interface responsiva.
-- [ ] Relatórios financeiros completos.
-- [ ] Melhorias na experiência do usuário.
+- [x] Balanço financeiro.
+- [x] Visualização de receitas e despesas acumuladas.
+- [x] Relatórios financeiros.
+- [x] Gráficos para análise financeira.
+- [x] Visualização de despesas por categoria.
+- [x] Melhorias na experiência do usuário (UX/UI).
 - [ ] Novas funcionalidades financeiras.
+- [ ] Otimizações de desempenho e segurança.
 
 ## 🛠️ Tecnologias utilizadas
 
@@ -93,7 +98,7 @@ A IA auxilia na criação de códigos, resolução de problemas, melhorias de in
 
 🚧 **Em desenvolvimento!**
 
-O MoneyFlow ainda não está finalizado. Novas funcionalidades, melhorias visuais e otimizações serão implementadas ao longo do desenvolvimento.
+O MoneyFlow continua recebendo novas funcionalidades, melhorias visuais e otimizações. O objetivo é evoluir gradualmente o sistema, aprimorando tanto sua estrutura quanto a experiência de utilização.
 
 ## 👨‍💻 Autor
 
