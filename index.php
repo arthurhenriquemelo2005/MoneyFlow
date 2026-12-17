@@ -1,5 +1,7 @@
 
 <?php
+//Inicia sessão
+session_start();
 require_once 'database.php';
 
 // Buscar usuário
@@ -8,6 +10,12 @@ $email = 'arthur@bjj.com';
 $stmt = $pdo->prepare("SELECT * FROM users WHERE email = ?");
 $stmt->execute([$email]);
 $user = $stmt->fetch();
+
+//Verifica se usuário foi logado
+if(!isset($_SESSION['user_id'])){
+    header("Location: login.php");
+    exit;
+}
 
 if (!$user) {
     die("Usuário não encontrado.");
@@ -219,39 +227,51 @@ $valoresCategorias = array_map('floatval', array_column($despesasCategorias, 'to
                 Menu principal
             </p>
 
-            <nav class="space-y-2">
+            
+<nav class="space-y-2">
 
-                <a href="index.php"
-                   class="flex items-center gap-3 px-4 py-3 rounded-xl bg-accent/10 text-accent font-semibold">
-                    <i data-lucide="layout-dashboard" class="w-5 h-5"></i>
-                    <span>Dashboard</span>
-                </a>
+    <a href="index.php"
+       class="flex items-center gap-3 rounded-xl px-3 py-3 text-sm font-medium">
+        <i data-lucide="layout-dashboard" class="h-5 w-5"></i>
+        <span>Dashboard</span>
+    </a>
 
-                <a href="transactions.php"
-                   class="flex items-center gap-3 px-4 py-3 rounded-xl text-muted hover:bg-white/5 hover:text-white transition">
-                    <i data-lucide="arrow-left-right" class="w-5 h-5"></i>
-                    <span>Transações</span>
-                </a>
+    <a href="transactions.php"
+       class="flex items-center gap-3 rounded-xl px-3 py-3 text-sm font-medium">
+        <i data-lucide="arrow-left-right" class="h-5 w-5"></i>
+        <span>Transações</span>
+    </a>
 
-                <a href="categories.php"
-                   class="flex items-center gap-3 px-4 py-3 rounded-xl text-muted hover:bg-white/5 hover:text-white transition">
-                    <i data-lucide="tags" class="w-5 h-5"></i>
-                    <span>Categorias</span>
-                </a>
+    <a href="categories.php"
+       class="flex items-center gap-3 rounded-xl px-3 py-3 text-sm font-medium">
+        <i data-lucide="tags" class="h-5 w-5"></i>
+        <span>Categorias</span>
+    </a>
 
-                <a href="reports.php"
-                   class="flex items-center gap-3 px-4 py-3 rounded-xl text-muted hover:bg-white/5 hover:text-white transition">
-                    <i data-lucide="chart-no-axes-combined" class="w-5 h-5"></i>
-                    <span>Relatórios</span>
-                </a>
+    <a href="reports.php"
+       class="flex items-center gap-3 rounded-xl px-3 py-3 text-sm font-medium">
+        <i data-lucide="chart-pie" class="h-5 w-5"></i>
+        <span>Relatórios</span>
+    </a>
 
-                <a href="balance.php"
-                   class="flex items-center gap-3 px-4 py-3 rounded-xl text-muted hover:bg-white/5 hover:text-white transition">
-                    <i data-lucide="scale" class="w-5 h-5"></i>
-                    <span>Balanço</span>
-                </a>
+    <a href="balance.php"
+       class="flex items-center gap-3 rounded-xl px-3 py-3 text-sm font-medium">
+        <i data-lucide="wallet" class="h-5 w-5"></i>
+        <span>Balanço</span>
+    </a>
 
-            </nav>
+
+<a href="logout.php"
+   class="mt-6 flex items-center gap-3 rounded-xl px-3 py-3 text-sm font-medium text-rose-300 transition hover:bg-rose-400/10 hover:text-rose-200">
+
+    <i data-lucide="log-out" class="h-5 w-5"></i>
+
+    <span>Sair da conta</span>
+</a>
+
+
+</nav>
+
 
         </div>
 
