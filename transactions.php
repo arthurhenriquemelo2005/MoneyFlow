@@ -5,23 +5,40 @@ require_once 'database.php';
 
 date_default_timezone_set('America/Sao_Paulo');
 
-// Identificar usuário Arthur temporariamente
-$stmt = $pdo->prepare("SELECT id FROM users WHERE email = ?");
-$stmt->execute(['arthur@bjj.com']);
+// Verificar autenticação
+if (!isset($_SESSION['user_id'])) {
+    header("Location: login.php");
+    exit;
+}
+
+// Identificar usuário autenticado
+$userId = (int) $_SESSION['user_id'];
+
+$stmt = $pdo->prepare("SELECT id, name FROM users WHERE id = ?");
+$stmt->execute([$userId]);
 $user = $stmt->fetch();
 
 if (!$user) {
-    die('Usuário não encontrado. Confira o cadastro.');
+    session_destroy();
+    header("Location: login.php");
+    exit;
 }
-
-$userId = (int) $user['id'];
 
 $mensagem = '';
 $erro = '';
 
+// Manter valores preenchidos em caso de erro
+$description = '';
+$amountText = '';
+$type = 'expense';
+$categoryId = 0;
+$date = date('Y-m-d');
+$notes = '';
+
 // Cadastrar movimentação
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     $description = trim($_POST['description'] ?? '');
+
     $amountText = trim($_POST['amount'] ?? '');
     $amountText = str_replace('.', '', $amountText);
     $amountText = str_replace(',', '.', $amountText);
@@ -78,7 +95,7 @@ if (isset($_GET['sucesso'])) {
     $mensagem = 'Movimentação cadastrada com sucesso!';
 }
 
-// Buscar categorias
+// Buscar categorias disponíveis
 $stmt = $pdo->prepare("
     SELECT id, name, type
     FROM categories
@@ -87,6 +104,8 @@ $stmt = $pdo->prepare("
 ");
 $stmt->execute([$userId]);
 $categories = $stmt->fetchAll();
+
+// Buscar movimentações do usuário
 $stmt = $pdo->prepare("
     SELECT
         t.*,
@@ -101,9 +120,13 @@ $stmt = $pdo->prepare("
 $stmt->execute([$userId]);
 $transactions = $stmt->fetchAll();
 
+// Função de segurança para saída HTML
 function e($value) {
     return htmlspecialchars((string) $value, ENT_QUOTES, 'UTF-8');
 }
+
+// Primeiro nome
+$primeiroNome = explode(' ', trim($user['name']))[0];
 ?>
 
 <!DOCTYPE html>
@@ -113,24 +136,26 @@ function e($value) {
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
 
-    <title>Movimentações | MoneyFlow</title>
+    <title>Transações | MoneyFlow</title>
 
-    <!-- Tailwind CSS -->
+    <!-- Tailwind -->
     <script src="https://cdn.tailwindcss.com"></script>
 
-    <!-- Configuração do tema -->
     <script>
         tailwind.config = {
             theme: {
                 extend: {
                     colors: {
-                        dark: '#0b1120',
-                        panel: '#151f32',
-                        accent: '#22c55e',
-                        muted: '#8492a6'
+                        dark: '#101713',
+                        panel: '#19251E',
+                        panelLight: '#202F26',
+                        accent: '#35E08B',
+                        accentLight: '#75F3AE',
+                        muted: '#91A69A',
+                        danger: '#F07878'
                     },
                     fontFamily: {
-                        sans: ['Inter', 'sans-serif']
+                        sans: ['Manrope', 'sans-serif']
                     }
                 }
             }
@@ -140,40 +165,160 @@ function e($value) {
     <!-- Fonte -->
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+    <link href="https://fonts.googleapis.com/css2?family=Manrope:wght@400;500;600;700;800&display=swap" rel="stylesheet">
 
     <!-- Ícones -->
     <script src="https://unpkg.com/lucide@latest"></script>
 
     <style>
-        body {
-            font-family: 'Inter', sans-serif;
+        * {
+            box-sizing: border-box;
         }
 
-        input, select, textarea {
-            color-scheme: dark;
+        html {
+            scroll-behavior: smooth;
         }
+
+        body {
+            background: #101713;
+            color: #EDF7F0;
+            font-family: 'Manrope', sans-serif;
+        }
+
+        /* MENU LATERAL */
+
+        .sidebar {
+            background: #101713;
+            border-right: 1px solid rgba(255,255,255,.055);
+        }
+
+        .sidebar-link {
+            color: #91A69A;
+            transition: color .2s ease;
+        }
+
+        .sidebar-link:hover {
+            color: #75F3AE;
+        }
+
+        .sidebar-active {
+            color: #35E08B;
+        }
+
+        /* MENU MOBILE */
+
+        .mobile-nav {
+            scrollbar-width: none;
+        }
+
+        .mobile-nav::-webkit-scrollbar {
+            display: none;
+        }
+
+        .mobile-nav-link {
+            display: flex;
+            align-items: center;
+            gap: 8px;
+            white-space: nowrap;
+            color: #91A69A;
+            font-size: 12px;
+            padding: 10px 0;
+            margin-right: 18px;
+            transition: color .2s ease;
+        }
+
+        .mobile-nav-link:hover,
+        .mobile-nav-link.active {
+            color: #35E08B;
+        }
+
+        .mobile-nav-link.active {
+            border-bottom: 2px solid #35E08B;
+        }
+
+        /* CAMPOS */
 
         .custom-input {
-            background: #0b1120;
-            border: 1px solid #334155;
-            transition: all .2s;
+            width: 100%;
+            background: transparent;
+            border: none;
+            border-bottom: 1px solid rgba(255,255,255,.13);
+            border-radius: 0;
+            color: #EDF7F0;
+            padding: 13px 2px;
+            font-size: 13px;
+            transition: border-color .2s ease;
         }
 
         .custom-input:focus {
             outline: none;
-            border-color: #22c55e;
-            box-shadow: 0 0 0 3px rgba(34,197,94,.10);
+            border-color: #35E08B;
+        }
+
+        .custom-input::placeholder {
+            color: #66776C;
+        }
+
+        .custom-input option {
+            background: #19251E;
+            color: #EDF7F0;
+        }
+
+        input[type="date"] {
+            color-scheme: dark;
+        }
+
+        textarea.custom-input {
+            resize: vertical;
+            min-height: 90px;
+        }
+
+        /* BOTÃO */
+
+        .primary-button {
+            background: #35E08B;
+            color: #101713;
+            transition: all .2s ease;
+        }
+
+        .primary-button:hover {
+            background: #75F3AE;
+            transform: translateY(-2px);
+        }
+
+        /* HISTÓRICO */
+
+        .transaction-row {
+            transition: background .2s ease;
         }
 
         .transaction-row:hover {
-            background: rgba(255,255,255,.025);
+            background: rgba(53,224,139,.035);
         }
 
-        select option {
-            background: #151f32;
-            color: white;
+        .section-divider {
+            border-top: 1px solid rgba(255,255,255,.07);
         }
+
+        /* ANIMAÇÃO */
+
+        .fade-in {
+            animation: fadeIn .5s ease both;
+        }
+
+        @keyframes fadeIn {
+            from {
+                opacity: 0;
+                transform: translateY(10px);
+            }
+
+            to {
+                opacity: 1;
+                transform: translateY(0);
+            }
+        }
+
+        /* SCROLL */
 
         ::-webkit-scrollbar {
             width: 7px;
@@ -181,68 +326,225 @@ function e($value) {
         }
 
         ::-webkit-scrollbar-thumb {
-            background: #334155;
+            background: #35463B;
             border-radius: 10px;
+        }
+
+        @media (max-width: 640px) {
+            .page-title {
+                font-size: 27px;
+            }
         }
     </style>
 </head>
 
-<body class="bg-dark text-slate-100 min-h-screen">
+<body class="min-h-screen">
 
-    <main class="max-w-7xl mx-auto px-5 py-10">
+<div class="min-h-screen">
 
-        <!-- CABEÇALHO -->
-        <header class="flex flex-col md:flex-row md:items-center md:justify-between gap-5 mb-10">
+    <!-- MENU LATERAL DESKTOP -->
+    <aside class="sidebar hidden md:flex w-64 flex-col fixed inset-y-0 left-0 z-40">
 
-            <div>
-                <div class="flex items-center gap-2 text-xs font-bold tracking-widest text-accent mb-3">
-                    <span class="w-2 h-2 bg-accent rounded-full"></span>
-                    MONEYFLOW / FINANÇAS
+        <div class="px-7 py-7">
+
+            <div class="flex items-center gap-3">
+
+                <div class="w-9 h-9 rounded-xl bg-accent flex items-center justify-center">
+                    <i data-lucide="wallet" class="w-5 h-5 text-dark"></i>
                 </div>
 
-                <h1 class="text-3xl font-extrabold tracking-tight">
-                    Movimentações
+                <div>
+                    <h1 class="text-lg font-extrabold tracking-tight">
+                        MoneyFlow
+                    </h1>
+
+                    <p class="text-[11px] text-muted">
+                        Controle financeiro
+                    </p>
+                </div>
+
+            </div>
+
+        </div>
+
+        <div class="px-6 pt-7 flex-1">
+
+            <p class="text-[10px] uppercase tracking-[.18em] text-muted font-bold mb-5">
+                Menu principal
+            </p>
+
+            <nav class="space-y-5">
+
+                <a href="index.php" class="sidebar-link flex items-center gap-3 text-sm font-medium">
+                    <i data-lucide="layout-dashboard" class="w-[18px] h-[18px]"></i>
+                    Dashboard
+                </a>
+
+                <a href="transactions.php" class="sidebar-link sidebar-active flex items-center gap-3 text-sm font-bold">
+                    <i data-lucide="arrow-left-right" class="w-[18px] h-[18px]"></i>
+                    Transações
+                </a>
+
+                <a href="categories.php" class="sidebar-link flex items-center gap-3 text-sm font-medium">
+                    <i data-lucide="tags" class="w-[18px] h-[18px]"></i>
+                    Categorias
+                </a>
+
+                <a href="reports.php" class="sidebar-link flex items-center gap-3 text-sm font-medium">
+                    <i data-lucide="chart-pie" class="w-[18px] h-[18px]"></i>
+                    Relatórios
+                </a>
+
+                <a href="balance.php" class="sidebar-link flex items-center gap-3 text-sm font-medium">
+                    <i data-lucide="wallet" class="w-[18px] h-[18px]"></i>
+                    Balanço
+                </a>
+
+                <a href="logout.php" class="flex items-center gap-3 text-sm font-medium text-rose-300 hover:text-rose-200 transition mt-10">
+                    <i data-lucide="log-out" class="w-[18px] h-[18px]"></i>
+                    Sair da conta
+                </a>
+
+            </nav>
+
+        </div>
+
+        <!-- USUÁRIO -->
+        <div class="px-6 py-6 border-t border-white/[0.06]">
+
+            <div class="flex items-center gap-3">
+
+                <div class="w-9 h-9 rounded-full bg-accent/10 flex items-center justify-center text-accent font-bold">
+                    <?= e(strtoupper(substr($user['name'], 0, 1))) ?>
+                </div>
+
+                <div class="min-w-0">
+                    <p class="font-bold text-sm truncate">
+                        <?= e($user['name']) ?>
+                    </p>
+
+                    <p class="text-xs text-muted">
+                        Minha conta
+                    </p>
+                </div>
+
+            </div>
+
+        </div>
+
+    </aside>
+
+    <!-- CONTEÚDO PRINCIPAL -->
+    <main class="md:ml-64 min-w-0 px-5 py-6 sm:px-8 sm:py-9 lg:px-12 lg:py-10">
+
+        <!-- CABEÇALHO MOBILE -->
+        <div class="md:hidden flex items-center justify-between mb-7">
+
+            <div class="flex items-center gap-3">
+
+                <div class="w-9 h-9 rounded-xl bg-accent flex items-center justify-center">
+                    <i data-lucide="wallet" class="w-5 h-5 text-dark"></i>
+                </div>
+
+                <div>
+                    <h1 class="font-extrabold">MoneyFlow</h1>
+                    <p class="text-[10px] text-muted">Controle financeiro</p>
+                </div>
+
+            </div>
+
+            <a href="logout.php" class="text-rose-300 p-2 hover:text-rose-200 transition">
+                <i data-lucide="log-out" class="w-5 h-5"></i>
+            </a>
+
+        </div>
+
+        <!-- MENU MOBILE COMPLETO -->
+        <nav class="md:hidden flex gap-1 overflow-x-auto mobile-nav mb-8 border-b border-white/[0.07]">
+
+            <a href="index.php" class="mobile-nav-link">
+                <i data-lucide="layout-dashboard" class="w-4 h-4"></i>
+                Dashboard
+            </a>
+
+            <a href="transactions.php" class="mobile-nav-link active">
+                <i data-lucide="arrow-left-right" class="w-4 h-4"></i>
+                Transações
+            </a>
+
+            <a href="categories.php" class="mobile-nav-link">
+                <i data-lucide="tags" class="w-4 h-4"></i>
+                Categorias
+            </a>
+
+            <a href="reports.php" class="mobile-nav-link">
+                <i data-lucide="chart-pie" class="w-4 h-4"></i>
+                Relatórios
+            </a>
+
+            <a href="balance.php" class="mobile-nav-link">
+                <i data-lucide="wallet" class="w-4 h-4"></i>
+                Balanço
+            </a>
+
+        </nav>
+
+        <!-- CABEÇALHO -->
+        <header class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-5 mb-12 fade-in">
+
+            <div>
+
+                <p class="text-accent text-[11px] font-bold uppercase tracking-[.18em] mb-2">
+                    Gestão financeira
+                </p>
+
+                <h1 class="page-title text-3xl font-extrabold tracking-tight">
+                    Transações
                 </h1>
 
                 <p class="text-muted text-sm mt-2">
-                    Gerencie suas receitas e despesas.
+                    Olá, <?= e($primeiroNome) ?>. Gerencie suas receitas e despesas.
                 </p>
+
             </div>
 
-            <a href="index.php"
-               class="inline-flex items-center gap-2 text-sm font-semibold text-accent hover:text-green-300 transition">
+            <a href="index.php" class="inline-flex items-center gap-2 text-sm font-semibold text-muted hover:text-accent transition">
                 <i data-lucide="arrow-left" class="w-4 h-4"></i>
-                Voltar ao painel
+                Voltar ao dashboard
             </a>
 
         </header>
 
         <!-- ALERTAS -->
         <?php if ($mensagem): ?>
-            <div class="flex items-center gap-3 p-4 mb-6 rounded-xl bg-green-500/10 border border-green-500/20 text-green-400 text-sm">
-                <i data-lucide="check-circle" class="w-5 h-5"></i>
+
+            <div class="flex items-center gap-3 py-4 mb-7 text-accent text-sm border-b border-accent/20 fade-in">
+                <i data-lucide="check-circle" class="w-5 h-5 flex-shrink-0"></i>
                 <?= e($mensagem) ?>
             </div>
+
         <?php endif; ?>
 
         <?php if ($erro): ?>
-            <div class="flex items-center gap-3 p-4 mb-6 rounded-xl bg-red-500/10 border border-red-500/20 text-red-400 text-sm">
-                <i data-lucide="alert-circle" class="w-5 h-5"></i>
+
+            <div class="flex items-center gap-3 py-4 mb-7 text-danger text-sm border-b border-danger/20 fade-in">
+                <i data-lucide="alert-circle" class="w-5 h-5 flex-shrink-0"></i>
                 <?= e($erro) ?>
             </div>
+
         <?php endif; ?>
 
         <!-- FORMULÁRIO -->
-        <section class="bg-panel border border-slate-700/60 rounded-2xl p-6 md:p-8 mb-8 shadow-xl shadow-black/10">
+        <section class="fade-in">
 
-            <div class="flex items-center justify-between mb-8">
+            <div class="flex items-start justify-between gap-4 mb-9">
 
                 <div>
-                    <span class="text-accent text-[10px] font-extrabold tracking-widest">
+                    <p class="text-accent text-[10px] font-extrabold tracking-[.18em]">
                         NOVA OPERAÇÃO
-                    </span>
+                    </p>
 
-                    <h2 class="text-xl font-bold mt-2">
+                    <h2 class="text-xl font-extrabold mt-2">
                         Adicionar movimentação
                     </h2>
 
@@ -251,57 +553,63 @@ function e($value) {
                     </p>
                 </div>
 
-                <div class="w-12 h-12 rounded-xl bg-green-500/10 text-accent flex items-center justify-center">
-                    <i data-lucide="plus" class="w-6 h-6"></i>
+                <div class="text-accent">
+                    <i data-lucide="plus-circle" class="w-7 h-7"></i>
                 </div>
 
             </div>
 
             <form method="POST">
 
-                <div class="grid grid-cols-1 md:grid-cols-2 gap-6">
+                <div class="grid grid-cols-1 md:grid-cols-2 gap-x-12 gap-y-8">
 
                     <!-- DESCRIÇÃO -->
                     <div>
-                        <label class="block text-xs font-semibold text-slate-300 mb-2">
+                        <label for="description" class="block text-xs font-semibold text-muted mb-1">
                             Descrição
                         </label>
 
                         <input
                             type="text"
+                            id="description"
                             name="description"
                             maxlength="255"
                             placeholder="Ex: Salário, mercado, aluguel..."
+                            value="<?= e($description) ?>"
                             required
-                            class="custom-input w-full rounded-xl px-4 py-3 text-sm placeholder-slate-600"
+                            class="custom-input"
                         >
                     </div>
 
                     <!-- VALOR -->
                     <div>
-                        <label class="block text-xs font-semibold text-slate-300 mb-2">
+                        <label for="amount" class="block text-xs font-semibold text-muted mb-1">
                             Valor da movimentação
                         </label>
 
-                        <div class="flex">
-                            <span class="bg-slate-800 border border-slate-700 border-r-0 rounded-l-xl px-4 flex items-center text-accent text-sm font-bold">
+                        <div class="flex items-center gap-3 border-b border-white/[0.13] focus-within:border-accent transition">
+
+                            <span class="text-accent text-sm font-bold">
                                 R$
                             </span>
 
                             <input
                                 type="text"
+                                id="amount"
                                 name="amount"
                                 placeholder="0,00"
+                                value="<?= e($_POST['amount'] ?? '') ?>"
                                 inputmode="decimal"
                                 required
-                                class="custom-input w-full rounded-r-xl px-4 py-3 text-sm placeholder-slate-600"
+                                class="w-full bg-transparent border-0 outline-none py-3 text-sm text-white placeholder-[#66776C]"
                             >
+
                         </div>
                     </div>
 
                     <!-- TIPO -->
                     <div>
-                        <label class="block text-xs font-semibold text-slate-300 mb-2">
+                        <label for="type" class="block text-xs font-semibold text-muted mb-1">
                             Tipo de movimentação
                         </label>
 
@@ -309,16 +617,21 @@ function e($value) {
                             name="type"
                             id="type"
                             required
-                            class="custom-input w-full rounded-xl px-4 py-3 text-sm"
+                            class="custom-input"
                         >
-                            <option value="expense" selected>Despesa</option>
-                            <option value="income">Receita</option>
+                            <option value="expense" <?= $type === 'expense' ? 'selected' : '' ?>>
+                                Despesa
+                            </option>
+
+                            <option value="income" <?= $type === 'income' ? 'selected' : '' ?>>
+                                Receita
+                            </option>
                         </select>
                     </div>
 
                     <!-- CATEGORIA -->
                     <div>
-                        <label class="block text-xs font-semibold text-slate-300 mb-2">
+                        <label for="category" class="block text-xs font-semibold text-muted mb-1">
                             Categoria
                         </label>
 
@@ -326,18 +639,20 @@ function e($value) {
                             name="category_id"
                             id="category"
                             required
-                            class="custom-input w-full rounded-xl px-4 py-3 text-sm"
+                            class="custom-input"
                         >
                             <option value="">Selecione uma categoria</option>
 
                             <?php foreach ($categories as $category): ?>
+
                                 <option
                                     value="<?= (int) $category['id'] ?>"
                                     data-type="<?= e($category['type']) ?>"
-                                    <?= $category['type'] === 'expense' ? '' : 'hidden' ?>
+                                    <?= $categoryId === (int) $category['id'] ? 'selected' : '' ?>
                                 >
                                     <?= e($category['name']) ?>
                                 </option>
+
                             <?php endforeach; ?>
 
                         </select>
@@ -345,45 +660,49 @@ function e($value) {
 
                     <!-- DATA -->
                     <div>
-                        <label class="block text-xs font-semibold text-slate-300 mb-2">
+                        <label for="transaction_date" class="block text-xs font-semibold text-muted mb-1">
                             Data
                         </label>
 
                         <input
                             type="date"
+                            id="transaction_date"
                             name="transaction_date"
-                            value="<?= date('Y-m-d') ?>"
+                            value="<?= e($date) ?>"
                             required
-                            class="custom-input w-full rounded-xl px-4 py-3 text-sm"
+                            class="custom-input"
                         >
                     </div>
 
                     <!-- OBSERVAÇÕES -->
                     <div class="md:col-span-2">
-                        <label class="block text-xs font-semibold text-slate-300 mb-2">
+
+                        <label for="notes" class="block text-xs font-semibold text-muted mb-1">
                             Observações
                         </label>
 
                         <textarea
                             name="notes"
+                            id="notes"
                             rows="3"
                             placeholder="Adicione alguma informação sobre essa movimentação..."
-                            class="custom-input w-full rounded-xl px-4 py-3 text-sm placeholder-slate-600 resize-y"
-                        ></textarea>
+                            class="custom-input"
+                        ><?= e($notes) ?></textarea>
+
                     </div>
 
                 </div>
 
-                <div class="flex flex-col md:flex-row md:items-center md:justify-between gap-5 mt-8 pt-6 border-t border-slate-700/60">
+                <div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-5 mt-9 pt-6 border-t border-white/[0.07]">
 
                     <span class="flex items-center gap-2 text-xs text-muted">
-                        <span class="w-2 h-2 rounded-full bg-accent"></span>
-                        Dados salvos diretamente no banco de dados.
+                        <i data-lucide="shield-check" class="w-4 h-4 text-accent"></i>
+                        Seus dados são vinculados à sua conta.
                     </span>
 
                     <button
                         type="submit"
-                        class="flex items-center justify-center gap-3 bg-accent hover:bg-green-500 text-green-950 font-bold text-sm px-6 py-3.5 rounded-xl transition hover:-translate-y-0.5 shadow-lg shadow-green-500/10"
+                        class="primary-button flex items-center justify-center gap-3 font-bold text-sm px-6 py-3.5 rounded-xl"
                     >
                         Salvar movimentação
                         <i data-lucide="arrow-right" class="w-4 h-4"></i>
@@ -396,16 +715,16 @@ function e($value) {
         </section>
 
         <!-- HISTÓRICO -->
-        <section class="bg-panel border border-slate-700/60 rounded-2xl p-6 md:p-8 shadow-xl shadow-black/10">
+        <section class="section-divider mt-12 pt-9">
 
-            <div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4 mb-7">
+            <div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4 mb-8">
 
                 <div>
-                    <span class="text-accent text-[10px] font-extrabold tracking-widest">
+                    <p class="text-accent text-[10px] font-extrabold tracking-[.18em]">
                         SEU HISTÓRICO
-                    </span>
+                    </p>
 
-                    <h2 class="text-xl font-bold mt-2">
+                    <h2 class="text-xl font-extrabold mt-2">
                         Últimas movimentações
                     </h2>
 
@@ -414,7 +733,7 @@ function e($value) {
                     </p>
                 </div>
 
-                <span class="bg-slate-800 border border-slate-700 rounded-lg px-3 py-2 text-xs text-slate-400">
+                <span class="text-xs text-muted">
                     <?= count($transactions) ?> registros
                 </span>
 
@@ -427,7 +746,7 @@ function e($value) {
                     <table class="w-full min-w-[700px] text-left">
 
                         <thead>
-                            <tr class="border-b border-slate-700 text-[10px] uppercase tracking-wider text-muted">
+                            <tr class="border-b border-white/[0.07] text-[10px] uppercase tracking-wider text-muted">
                                 <th class="pb-4 font-bold">Descrição</th>
                                 <th class="pb-4 font-bold">Categoria</th>
                                 <th class="pb-4 font-bold">Data</th>
@@ -440,29 +759,33 @@ function e($value) {
 
                             <?php foreach ($transactions as $item): ?>
 
-                                <tr class="transaction-row border-b border-slate-700/50 last:border-0 transition">
+                                <tr class="transaction-row border-b border-white/[0.055] last:border-0">
 
                                     <!-- DESCRIÇÃO -->
                                     <td class="py-5">
 
                                         <div class="flex items-center gap-3">
 
-                                            <div class="w-10 h-10 rounded-xl flex items-center justify-center
-                                                <?= $item['type'] === 'income' ? 'bg-green-500/10 text-green-400' : 'bg-rose-500/10 text-rose-400' ?>">
+                                            <div class="<?= $item['type'] === 'income' ? 'text-accent' : 'text-danger' ?>">
 
-                                                <i data-lucide="<?= $item['type'] === 'income' ? 'trending-up' : 'trending-down' ?>" class="w-5 h-5"></i>
+                                                <i
+                                                    data-lucide="<?= $item['type'] === 'income' ? 'trending-up' : 'trending-down' ?>"
+                                                    class="w-5 h-5"
+                                                ></i>
 
                                             </div>
 
                                             <div>
-                                                <p class="text-sm font-semibold text-slate-100">
+                                                <p class="text-sm font-semibold text-white">
                                                     <?= e($item['description']) ?>
                                                 </p>
 
                                                 <?php if (!empty($item['notes'])): ?>
+
                                                     <p class="text-[11px] text-muted mt-1 max-w-[200px] truncate">
                                                         <?= e($item['notes']) ?>
                                                     </p>
+
                                                 <?php endif; ?>
                                             </div>
 
@@ -471,12 +794,12 @@ function e($value) {
                                     </td>
 
                                     <!-- CATEGORIA -->
-                                    <td class="py-5 text-sm text-slate-400">
+                                    <td class="py-5 text-sm text-muted">
                                         <?= e($item['category_name'] ?? 'Sem categoria') ?>
                                     </td>
 
                                     <!-- DATA -->
-                                    <td class="py-5 text-sm text-slate-400">
+                                    <td class="py-5 text-sm text-muted whitespace-nowrap">
                                         <?= date('d/m/Y', strtotime($item['transaction_date'])) ?>
                                     </td>
 
@@ -485,13 +808,13 @@ function e($value) {
 
                                         <?php if ($item['type'] === 'income'): ?>
 
-                                            <span class="inline-flex items-center px-3 py-1.5 rounded-full bg-green-500/10 text-green-400 text-[10px] font-bold">
+                                            <span class="text-xs font-semibold text-accent">
                                                 Receita
                                             </span>
 
                                         <?php else: ?>
 
-                                            <span class="inline-flex items-center px-3 py-1.5 rounded-full bg-rose-500/10 text-rose-400 text-[10px] font-bold">
+                                            <span class="text-xs font-semibold text-danger">
                                                 Despesa
                                             </span>
 
@@ -502,7 +825,7 @@ function e($value) {
                                     <!-- VALOR -->
                                     <td class="py-5 text-right">
 
-                                        <strong class="text-sm <?= $item['type'] === 'income' ? 'text-green-400' : 'text-rose-400' ?>">
+                                        <strong class="text-sm <?= $item['type'] === 'income' ? 'text-accent' : 'text-danger' ?>">
 
                                             <?= $item['type'] === 'income' ? '+' : '-' ?>
 
@@ -526,9 +849,7 @@ function e($value) {
 
                 <div class="py-14 text-center">
 
-                    <div class="w-16 h-16 mx-auto rounded-2xl bg-green-500/10 text-accent flex items-center justify-center mb-5">
-                        <i data-lucide="receipt" class="w-8 h-8"></i>
-                    </div>
+                    <i data-lucide="receipt" class="w-9 h-9 text-muted mx-auto mb-4"></i>
 
                     <h3 class="font-bold text-base mb-2">
                         Nenhuma movimentação ainda
@@ -545,34 +866,50 @@ function e($value) {
         </section>
 
         <!-- RODAPÉ -->
-        <footer class="text-center text-slate-600 text-xs mt-8">
-            MoneyFlow © <?= date('Y') ?> — Controle financeiro simplificado.
+        <footer class="section-divider text-center text-muted text-xs mt-10 pt-7 pb-3">
+            MoneyFlow © <?= date('Y') ?> — Controle suas finanças com inteligência.
         </footer>
 
     </main>
 
-    <!-- FILTRAR CATEGORIAS -->
-    <script>
-        const typeSelect = document.getElementById('type');
-        const categorySelect = document.getElementById('category');
+</div>
 
-        function filterCategories() {
-            const selectedType = typeSelect.value;
+<!-- SCRIPTS -->
+<script>
+    lucide.createIcons();
 
+    // Filtrar categorias conforme o tipo de movimentação
+    const typeSelect = document.getElementById('type');
+    const categorySelect = document.getElementById('category');
+
+    function filterCategories() {
+        const selectedType = typeSelect.value;
+        const selectedCategory = categorySelect.value;
+
+        [...categorySelect.options].forEach(option => {
+            if (!option.value) return;
+
+            const corresponde = option.dataset.type === selectedType;
+
+            option.hidden = !corresponde;
+            option.disabled = !corresponde;
+        });
+
+        const opcaoSelecionada = categorySelect.selectedOptions[0];
+
+        if (
+            opcaoSelecionada &&
+            opcaoSelecionada.value &&
+            opcaoSelecionada.dataset.type !== selectedType
+        ) {
             categorySelect.value = '';
-
-            [...categorySelect.options].forEach(option => {
-                if (!option.value) return;
-
-                option.hidden = option.dataset.type !== selectedType;
-            });
         }
+    }
 
-        typeSelect.addEventListener('change', filterCategories);
-        filterCategories();
+    typeSelect.addEventListener('change', filterCategories);
 
-        lucide.createIcons();
-    </script>
+    filterCategories();
+</script>
 
 </body>
 </html>

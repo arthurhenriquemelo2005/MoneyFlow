@@ -1,32 +1,38 @@
 
 <?php
+session_start();
 require_once 'database.php';
 
-session_start();
+date_default_timezone_set('America/Sao_Paulo');
 
 /* =========================================
-   CONFIGURAÇÃO DO USUÁRIO
+   AUTENTICAÇÃO
 ========================================= */
 
-$emailUsuario = 'arthur@bjj.com';
+if (!isset($_SESSION['user_id'])) {
+    header('Location: login.php');
+    exit;
+}
 
-$stmt = $pdo->prepare("SELECT id, name FROM users WHERE email = ?");
-$stmt->execute([$emailUsuario]);
+$userId = (int) $_SESSION['user_id'];
+
+$stmt = $pdo->prepare("SELECT id, name FROM users WHERE id = ?");
+$stmt->execute([$userId]);
 $user = $stmt->fetch();
 
 if (!$user) {
-    die('Usuário não encontrado.');
-}
-
-$userId = (int) $user['id'];
-
-function e($valor) {
-    return htmlspecialchars((string)$valor, ENT_QUOTES, 'UTF-8');
+    session_destroy();
+    header('Location: login.php');
+    exit;
 }
 
 /* =========================================
-   IDENTIFICAR COR AUTOMATICAMENTE
+   FUNÇÕES AUXILIARES
 ========================================= */
+
+function e($valor) {
+    return htmlspecialchars((string) $valor, ENT_QUOTES, 'UTF-8');
+}
 
 function normalizarTexto($texto) {
     $texto = mb_strtolower(trim($texto), 'UTF-8');
@@ -41,36 +47,40 @@ function normalizarTexto($texto) {
     ]);
 }
 
+/* =========================================
+   CORES AUTOMÁTICAS
+========================================= */
+
 function corAutomatica($nome, $tipo) {
     $nome = normalizarTexto($nome);
 
     if ($tipo === 'income') {
-        return '#22c55e';
+        return '#35E08B';
     }
 
     $cores = [
-        'alimentacao' => '#f97316',
-        'mercado' => '#f97316',
-        'comida' => '#f97316',
-        'transporte' => '#eab308',
-        'combustivel' => '#eab308',
-        'carro' => '#eab308',
-        'moradia' => '#6366f1',
-        'aluguel' => '#6366f1',
-        'casa' => '#6366f1',
-        'saude' => '#ec4899',
-        'farmacia' => '#ec4899',
-        'medico' => '#ec4899',
-        'lazer' => '#a855f7',
-        'entretenimento' => '#a855f7',
-        'educacao' => '#06b6d4',
-        'estudos' => '#06b6d4',
-        'cursos' => '#06b6d4',
-        'contas' => '#64748b',
-        'internet' => '#64748b',
-        'agua' => '#64748b',
-        'energia' => '#64748b',
-        'outros gastos' => '#94a3b8'
+        'alimentacao' => '#F97316',
+        'mercado' => '#F97316',
+        'comida' => '#F97316',
+        'transporte' => '#EAB308',
+        'combustivel' => '#EAB308',
+        'carro' => '#EAB308',
+        'moradia' => '#818CF8',
+        'aluguel' => '#818CF8',
+        'casa' => '#818CF8',
+        'saude' => '#EC4899',
+        'farmacia' => '#EC4899',
+        'medico' => '#EC4899',
+        'lazer' => '#A855F7',
+        'entretenimento' => '#A855F7',
+        'educacao' => '#06B6D4',
+        'estudos' => '#06B6D4',
+        'cursos' => '#06B6D4',
+        'contas' => '#94A3B8',
+        'internet' => '#94A3B8',
+        'agua' => '#94A3B8',
+        'energia' => '#94A3B8',
+        'outros gastos' => '#94A3B8'
     ];
 
     foreach ($cores as $palavra => $cor) {
@@ -79,16 +89,15 @@ function corAutomatica($nome, $tipo) {
         }
     }
 
-    // Cor automática para categorias personalizadas
     $paleta = [
-        '#8b5cf6',
-        '#0ea5e9',
-        '#d946ef',
-        '#14b8a6',
-        '#f43f5e',
-        '#84cc16',
-        '#6366f1',
-        '#f97316'
+        '#8B5CF6',
+        '#0EA5E9',
+        '#D946EF',
+        '#14B8A6',
+        '#F43F5E',
+        '#84CC16',
+        '#6366F1',
+        '#F97316'
     ];
 
     $indice = abs(crc32($nome)) % count($paleta);
@@ -97,7 +106,7 @@ function corAutomatica($nome, $tipo) {
 }
 
 /* =========================================
-   IDENTIFICAR ÍCONE LUCIDE AUTOMATICAMENTE
+   ÍCONES AUTOMÁTICOS
 ========================================= */
 
 function iconeAutomatico($nome, $tipo) {
@@ -144,7 +153,7 @@ function iconeAutomatico($nome, $tipo) {
    MENSAGENS
 ========================================= */
 
-$mensagem = '';
+$mensagem = $_GET['msg'] ?? '';
 $tipoMensagem = 'success';
 
 /* =========================================
@@ -155,14 +164,19 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['salvar'])) {
 
     $nome = trim($_POST['name'] ?? '');
     $tipo = $_POST['type'] ?? '';
-    $id = (int)($_POST['id'] ?? 0);
+    $id = (int) ($_POST['id'] ?? 0);
 
-    if ($nome === '' || !in_array($tipo, ['income', 'expense'], true)) {
+    if (
+        $nome === '' ||
+        !in_array($tipo, ['income', 'expense'], true)
+    ) {
         $mensagem = 'Preencha o nome e o tipo da categoria.';
         $tipoMensagem = 'error';
+
     } elseif (mb_strlen($nome, 'UTF-8') > 100) {
         $mensagem = 'O nome deve ter no máximo 100 caracteres.';
         $tipoMensagem = 'error';
+
     } else {
 
         $cor = corAutomatica($nome, $tipo);
@@ -187,17 +201,23 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['salvar'])) {
 
             if ($stmt->rowCount() > 0) {
                 $mensagem = 'Categoria atualizada com sucesso!';
+
             } else {
                 $stmt = $pdo->prepare("
-                    SELECT id FROM categories
+                    SELECT id
+                    FROM categories
                     WHERE id = ? AND user_id = ?
                 ");
-                $stmt->execute([$id, $userId]);
 
-                $mensagem = $stmt->fetch()
-                    ? 'Nenhuma alteração foi realizada.'
-                    : 'Categoria não encontrada ou sem permissão.';
-                $tipoMensagem = $stmt->fetch() ? 'success' : 'error';
+                $stmt->execute([$id, $userId]);
+                $categoriaExiste = $stmt->fetch();
+
+                if ($categoriaExiste) {
+                    $mensagem = 'Nenhuma alteração foi realizada.';
+                } else {
+                    $mensagem = 'Categoria não encontrada ou sem permissão.';
+                    $tipoMensagem = 'error';
+                }
             }
 
         } else {
@@ -232,7 +252,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['salvar'])) {
 
 if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['excluir'])) {
 
-    $id = (int)($_POST['id'] ?? 0);
+    $id = (int) ($_POST['id'] ?? 0);
 
     $stmt = $pdo->prepare("
         DELETE FROM categories
@@ -249,10 +269,6 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['excluir'])) {
     exit;
 }
 
-if (isset($_GET['msg'])) {
-    $mensagem = $_GET['msg'];
-}
-
 /* =========================================
    BUSCAR CATEGORIA PARA EDIÇÃO
 ========================================= */
@@ -260,7 +276,8 @@ if (isset($_GET['msg'])) {
 $categoriaEdicao = null;
 
 if (isset($_GET['edit'])) {
-    $idEdicao = (int)$_GET['edit'];
+
+    $idEdicao = (int) $_GET['edit'];
 
     $stmt = $pdo->prepare("
         SELECT *
@@ -290,6 +307,7 @@ $stmt = $pdo->prepare("
 ");
 
 $stmt->execute([$userId, $userId]);
+
 $categorias = $stmt->fetchAll();
 
 $receitas = [];
@@ -311,9 +329,11 @@ $totalDespesas = count($despesas);
 
 <!DOCTYPE html>
 <html lang="pt-BR">
+
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
+
     <title>Categorias | MoneyFlow</title>
 
     <script src="https://cdn.tailwindcss.com"></script>
@@ -323,13 +343,13 @@ $totalDespesas = count($despesas);
             theme: {
                 extend: {
                     colors: {
-                        dark: '#0b1120',
-                        panel: '#151f32',
-                        accent: '#22c55e',
-                        muted: '#8492a6'
+                        dark: '#101713',
+                        panel: '#19251E',
+                        accent: '#35E08B',
+                        muted: '#91A69A'
                     },
                     fontFamily: {
-                        sans: ['Inter', 'sans-serif']
+                        sans: ['Manrope', 'sans-serif']
                     }
                 }
             }
@@ -337,17 +357,26 @@ $totalDespesas = count($despesas);
     </script>
 
     <link rel="preconnect" href="https://fonts.googleapis.com">
-    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+
+    <link href="https://fonts.googleapis.com/css2?family=Manrope:wght@400;500;600;700;800&display=swap" rel="stylesheet">
 
     <script src="https://unpkg.com/lucide@latest"></script>
 
     <style>
+        * {
+            box-sizing: border-box;
+        }
+
         body {
-            font-family: 'Inter', sans-serif;
+            font-family: 'Manrope', sans-serif;
+            background: #101713;
+            color: #EDF7F0;
         }
 
         .sidebar {
             transition: transform .3s ease;
+            background: #121C16;
         }
 
         .overlay {
@@ -358,317 +387,503 @@ $totalDespesas = count($despesas);
             display: block;
         }
 
-        .category-card {
-            transition: transform .2s, border-color .2s;
+        .nav-link {
+            display: flex;
+            align-items: center;
+            gap: 12px;
+            padding: 11px 13px;
+            border-radius: 9px;
+            color: #91A69A;
+            font-size: 13px;
+            font-weight: 600;
+            transition: .2s ease;
         }
 
-        .category-card:hover {
-            transform: translateY(-3px);
-            border-color: #334155;
+        .nav-link:hover {
+            color: #EDF7F0;
+            background: rgba(255,255,255,.04);
+        }
+
+        .nav-link.active {
+            color: #35E08B;
+            background: rgba(53,224,139,.09);
+        }
+
+        .field {
+            width: 100%;
+            background: transparent;
+            border: none;
+            border-bottom: 1px solid #34443A;
+            border-radius: 0;
+            padding: 12px 2px;
+            color: #EDF7F0;
+            outline: none;
+            transition: border-color .2s;
+        }
+
+        .field:focus {
+            border-color: #35E08B;
+        }
+
+        .field::placeholder {
+            color: #687B6E;
+        }
+
+        .field option {
+            background: #19251E;
+            color: #EDF7F0;
+        }
+
+        .category-row {
+            transition: background .2s ease;
+        }
+
+        .category-row:hover {
+            background: rgba(255,255,255,.025);
+        }
+
+        .action-button {
+            transition: color .2s, background .2s;
+        }
+
+        @media (max-width: 1023px) {
+            .sidebar {
+                transform: translateX(-100%);
+            }
+
+            .sidebar.open {
+                transform: translateX(0);
+            }
         }
     </style>
 </head>
 
-<body class="bg-dark text-white min-h-screen">
+<body class="min-h-screen">
 
-<div id="overlay" class="overlay fixed inset-0 bg-black/60 z-40 lg:hidden"
-     onclick="toggleSidebar()"></div>
+<div
+    id="overlay"
+    class="overlay fixed inset-0 bg-black/70 z-40 lg:hidden"
+    onclick="toggleSidebar()">
+</div>
 
 <!-- SIDEBAR -->
 
-<aside id="sidebar"
-       class="sidebar fixed inset-y-0 left-0 z-50 w-64 bg-[#0f172a] border-r border-white/5
-              -translate-x-full lg:translate-x-0">
+<aside
+    id="sidebar"
+    class="sidebar fixed inset-y-0 left-0 z-50 w-64 border-r border-white/[0.06] flex flex-col">
 
-    <div class="p-6 flex items-center gap-3">
-        <div class="w-10 h-10 rounded-xl bg-green-500 flex items-center justify-center">
-            <i data-lucide="wallet" class="w-6 h-6 text-white"></i>
+    <div class="px-6 py-7">
+
+        <div class="flex items-center gap-3">
+
+            <div class="w-9 h-9 rounded-lg bg-[#35E08B] flex items-center justify-center">
+                <i data-lucide="wallet" class="w-5 h-5 text-[#101713]"></i>
+            </div>
+
+            <div>
+                <h1 class="text-lg font-extrabold tracking-tight">
+                    Money<span class="text-[#35E08B]">Flow</span>
+                </h1>
+
+                <p class="text-[10px] text-[#718477]">
+                    Controle financeiro
+                </p>
+            </div>
+
         </div>
 
-        <div>
-            <h1 class="text-xl font-extrabold">Money<span class="text-green-400">Flow</span></h1>
-            <p class="text-xs text-slate-500">Controle financeiro</p>
-        </div>
     </div>
 
-    <nav class="px-4 mt-5 space-y-2">
+    <div class="px-5 mb-3">
+        <p class="text-[10px] uppercase tracking-[2px] text-[#627468] font-bold">
+            Menu principal
+        </p>
+    </div>
 
-        <a href="index.php"
-           class="flex items-center gap-3 px-4 py-3 rounded-xl text-slate-400 hover:bg-white/5 hover:text-white">
-            <i data-lucide="layout-dashboard" class="w-5 h-5"></i>
+    <nav class="px-3 space-y-1">
+
+        <a href="index.php" class="nav-link">
+            <i data-lucide="layout-dashboard" class="w-[18px] h-[18px]"></i>
             Dashboard
         </a>
 
-        <a href="transactions.php"
-           class="flex items-center gap-3 px-4 py-3 rounded-xl text-slate-400 hover:bg-white/5 hover:text-white">
-            <i data-lucide="arrow-left-right" class="w-5 h-5"></i>
+        <a href="transactions.php" class="nav-link">
+            <i data-lucide="arrow-left-right" class="w-[18px] h-[18px]"></i>
             Transações
         </a>
 
-        <a href="categories.php"
-           class="flex items-center gap-3 px-4 py-3 rounded-xl bg-green-500/10 text-green-400">
-            <i data-lucide="tags" class="w-5 h-5"></i>
+        <a href="categories.php" class="nav-link active">
+            <i data-lucide="tags" class="w-[18px] h-[18px]"></i>
             Categorias
         </a>
 
-        <a href="reports.php"
-           class="flex items-center gap-3 px-4 py-3 rounded-xl text-slate-400 hover:bg-white/5 hover:text-white">
-            <i data-lucide="chart-pie" class="w-5 h-5"></i>
+        <a href="reports.php" class="nav-link">
+            <i data-lucide="chart-pie" class="w-[18px] h-[18px]"></i>
             Relatórios
+        </a>
+
+        <a href="balance.php" class="nav-link">
+            <i data-lucide="scale" class="w-[18px] h-[18px]"></i>
+            Balanço
         </a>
 
     </nav>
 
-    <div class="absolute bottom-0 left-0 right-0 p-5 border-t border-white/5">
-        <div class="flex items-center gap-3">
-            <div class="w-10 h-10 rounded-full bg-green-500/15 text-green-400 flex items-center justify-center font-bold">
-                <?= e(strtoupper(substr($user['name'], 0, 1))) ?>
+    <div class="mt-auto border-t border-white/[0.06] p-4">
+
+        <div class="flex items-center gap-3 px-2 py-3">
+
+            <div class="w-9 h-9 rounded-full bg-[#35E08B]/10 text-[#35E08B] flex items-center justify-center font-bold text-sm shrink-0">
+                <?= e(mb_strtoupper(mb_substr($user['name'], 0, 1, 'UTF-8'), 'UTF-8')) ?>
             </div>
 
             <div class="min-w-0">
-                <p class="font-semibold text-sm truncate"><?= e($user['name']) ?></p>
-                <p class="text-xs text-slate-500">Minha conta</p>
+                <p class="text-sm font-bold truncate">
+                    <?= e($user['name']) ?>
+                </p>
+
+                <p class="text-[11px] text-[#718477]">
+                    Minha conta
+                </p>
             </div>
+
         </div>
+
+        <a href="logout.php" class="nav-link hover:!text-red-400 mt-2">
+            <i data-lucide="log-out" class="w-[18px] h-[18px]"></i>
+            Sair da conta
+        </a>
+
     </div>
 
 </aside>
 
-<!-- CONTEÚDO -->
+<!-- CONTEÚDO PRINCIPAL -->
 
 <main class="lg:ml-64 min-h-screen">
 
-    <!-- HEADER -->
+    <!-- CABEÇALHO -->
 
-    <header class="h-20 px-5 md:px-8 flex items-center justify-between border-b border-white/5 bg-[#0b1120]">
+    <header class="min-h-[88px] px-5 md:px-9 flex items-center justify-between border-b border-white/[0.06]">
 
         <div class="flex items-center gap-4">
-            <button onclick="toggleSidebar()" class="lg:hidden text-slate-300">
+
+            <button
+                onclick="toggleSidebar()"
+                class="lg:hidden text-[#91A69A] hover:text-white">
+
                 <i data-lucide="menu" class="w-6 h-6"></i>
+
             </button>
 
             <div>
-                <h2 class="text-lg md:text-xl font-bold">Categorias</h2>
-                <p class="text-xs md:text-sm text-slate-500">Organize suas receitas e despesas</p>
+                <h2 class="text-xl font-bold tracking-tight">
+                    Categorias
+                </h2>
+
+                <p class="text-xs text-[#819488] mt-1">
+                    Organize suas receitas e despesas
+                </p>
             </div>
+
         </div>
 
-        <div class="hidden sm:flex items-center gap-2 text-sm text-slate-400">
+        <div class="hidden sm:flex items-center gap-2 text-xs text-[#91A69A]">
             <i data-lucide="calendar-days" class="w-4 h-4"></i>
             <?= date('d/m/Y') ?>
         </div>
 
     </header>
 
-    <div class="p-5 md:p-8 max-w-7xl mx-auto">
+    <div class="max-w-7xl mx-auto px-5 md:px-9 py-8">
+
+        <!-- MENSAGEM -->
 
         <?php if ($mensagem): ?>
-            <div class="mb-6 p-4 rounded-xl border
-                <?= $tipoMensagem === 'error'
-                    ? 'bg-red-500/10 border-red-500/20 text-red-300'
-                    : 'bg-green-500/10 border-green-500/20 text-green-300' ?>">
+
+            <div class="mb-7 flex items-center gap-3 text-sm
+                <?= $tipoMensagem === 'error' ? 'text-red-400' : 'text-[#35E08B]' ?>">
+
+                <i data-lucide="<?= $tipoMensagem === 'error' ? 'alert-circle' : 'check-circle' ?>" class="w-4 h-4"></i>
+
                 <?= e($mensagem) ?>
+
             </div>
+
         <?php endif; ?>
 
         <!-- RESUMO -->
 
-        <div class="grid grid-cols-1 sm:grid-cols-3 gap-4 mb-8">
+        <section class="grid grid-cols-1 sm:grid-cols-3 gap-7 mb-12">
 
-            <div class="bg-panel border border-white/5 rounded-2xl p-5">
-                <div class="flex justify-between items-center">
-                    <p class="text-sm text-slate-400">Total de categorias</p>
-                    <i data-lucide="layers" class="w-5 h-5 text-blue-400"></i>
-                </div>
-                <h3 class="text-3xl font-bold mt-3"><?= $totalCategorias ?></h3>
-                <p class="text-xs text-slate-500 mt-1">Categorias cadastradas</p>
-            </div>
+            <div>
+                <p class="text-sm text-[#91A69A]">
+                    Total de categorias
+                </p>
 
-            <div class="bg-panel border border-white/5 rounded-2xl p-5">
-                <div class="flex justify-between items-center">
-                    <p class="text-sm text-slate-400">Receitas</p>
-                    <i data-lucide="trending-up" class="w-5 h-5 text-green-400"></i>
-                </div>
-                <h3 class="text-3xl font-bold text-green-400 mt-3"><?= $totalReceitas ?></h3>
-                <p class="text-xs text-slate-500 mt-1">Categorias de entrada</p>
-            </div>
+                <div class="flex items-baseline gap-2 mt-2">
+                    <span class="text-3xl font-bold">
+                        <?= $totalCategorias ?>
+                    </span>
 
-            <div class="bg-panel border border-white/5 rounded-2xl p-5">
-                <div class="flex justify-between items-center">
-                    <p class="text-sm text-slate-400">Despesas</p>
-                    <i data-lucide="trending-down" class="w-5 h-5 text-red-400"></i>
-                </div>
-                <h3 class="text-3xl font-bold text-red-400 mt-3"><?= $totalDespesas ?></h3>
-                <p class="text-xs text-slate-500 mt-1">Categorias de saída</p>
-            </div>
-
-        </div>
-
-        <!-- FORMULÁRIO -->
-
-        <section class="bg-panel border border-white/5 rounded-2xl p-5 md:p-6 mb-8">
-
-            <div class="flex items-center gap-3 mb-6">
-                <div class="w-10 h-10 rounded-xl bg-green-500/10 flex items-center justify-center">
-                    <i data-lucide="<?= $categoriaEdicao ? 'pencil' : 'plus' ?>" class="w-5 h-5 text-green-400"></i>
-                </div>
-
-                <div>
-                    <h3 class="font-bold text-lg">
-                        <?= $categoriaEdicao ? 'Editar categoria' : 'Nova categoria' ?>
-                    </h3>
-                    <p class="text-sm text-slate-500">A cor e o ícone serão definidos automaticamente.</p>
+                    <span class="text-xs text-[#718477]">
+                        cadastradas
+                    </span>
                 </div>
             </div>
 
-            <form method="POST" class="grid grid-cols-1 md:grid-cols-12 gap-4">
+            <div>
+                <p class="text-sm text-[#91A69A]">
+                    Categorias de receita
+                </p>
 
-                <input type="hidden" name="id"
-                       value="<?= $categoriaEdicao ? (int)$categoriaEdicao['id'] : 0 ?>">
+                <div class="flex items-baseline gap-2 mt-2">
+                    <span class="text-3xl font-bold text-[#35E08B]">
+                        <?= $totalReceitas ?>
+                    </span>
 
-                <div class="md:col-span-6">
-                    <label class="block text-sm text-slate-300 mb-2">Nome da categoria</label>
-                    <input
-                        type="text"
-                        name="name"
-                        required
-                        maxlength="100"
-                        placeholder="Ex: Alimentação, Salário, Transporte..."
-                        value="<?= e($categoriaEdicao['name'] ?? '') ?>"
-                        class="w-full bg-[#0b1120] border border-white/10 rounded-xl px-4 py-3 outline-none focus:border-green-500 transition"
-                    >
+                    <span class="text-xs text-[#718477]">
+                        entradas
+                    </span>
                 </div>
+            </div>
 
-                <div class="md:col-span-3">
-                    <label class="block text-sm text-slate-300 mb-2">Tipo</label>
+            <div>
+                <p class="text-sm text-[#91A69A]">
+                    Categorias de despesa
+                </p>
 
-                    <select name="type" required
-                            class="w-full bg-[#0b1120] border border-white/10 rounded-xl px-4 py-3 outline-none focus:border-green-500">
+                <div class="flex items-baseline gap-2 mt-2">
+                    <span class="text-3xl font-bold text-[#F07878]">
+                        <?= $totalDespesas ?>
+                    </span>
 
-                        <option value="income"
-                            <?= ($categoriaEdicao['type'] ?? '') === 'income' ? 'selected' : '' ?>>
-                            Receita
-                        </option>
-
-                        <option value="expense"
-                            <?= ($categoriaEdicao['type'] ?? 'expense') === 'expense' ? 'selected' : '' ?>>
-                            Despesa
-                        </option>
-
-                    </select>
+                    <span class="text-xs text-[#718477]">
+                        saídas
+                    </span>
                 </div>
-
-                <div class="md:col-span-3 flex items-end gap-2">
-
-                    <button type="submit" name="salvar"
-                            class="flex-1 bg-green-500 hover:bg-green-600 text-white font-semibold rounded-xl px-5 py-3 transition flex justify-center items-center gap-2">
-
-                        <i data-lucide="save" class="w-4 h-4"></i>
-
-                        <?= $categoriaEdicao ? 'Salvar' : 'Cadastrar' ?>
-
-                    </button>
-
-                    <?php if ($categoriaEdicao): ?>
-                        <a href="categories.php"
-                           class="px-4 py-3 rounded-xl bg-white/5 hover:bg-white/10 text-slate-300">
-                            <i data-lucide="x" class="w-5 h-5"></i>
-                        </a>
-                    <?php endif; ?>
-
-                </div>
-
-            </form>
-
-            <div class="mt-4 flex items-center gap-2 text-xs text-slate-500">
-                <i data-lucide="sparkles" class="w-4 h-4 text-green-400"></i>
-                O MoneyFlow identifica a categoria e escolhe automaticamente sua cor e seu ícone.
             </div>
 
         </section>
 
-        <!-- LISTA DE CATEGORIAS -->
+        <!-- FORMULÁRIO -->
 
-        <div class="grid grid-cols-1 xl:grid-cols-2 gap-6">
+        <section class="mb-14">
+
+            <div class="flex items-center justify-between flex-wrap gap-3 mb-7">
+
+                <div>
+                    <h3 class="text-lg font-bold">
+                        <?= $categoriaEdicao ? 'Editar categoria' : 'Nova categoria' ?>
+                    </h3>
+
+                    <p class="text-xs text-[#819488] mt-1">
+                        <?= $categoriaEdicao
+                            ? 'Atualize as informações da categoria.'
+                            : 'Adicione uma categoria para organizar suas movimentações.' ?>
+                    </p>
+                </div>
+
+                <?php if ($categoriaEdicao): ?>
+
+                    <a href="categories.php"
+                       class="text-xs text-[#91A69A] hover:text-white flex items-center gap-2">
+
+                        <i data-lucide="x" class="w-4 h-4"></i>
+                        Cancelar edição
+
+                    </a>
+
+                <?php endif; ?>
+
+            </div>
+
+            <form method="POST">
+
+                <input
+                    type="hidden"
+                    name="id"
+                    value="<?= $categoriaEdicao ? (int) $categoriaEdicao['id'] : 0 ?>">
+
+                <div class="grid grid-cols-1 md:grid-cols-12 gap-7 items-end">
+
+                    <div class="md:col-span-6">
+
+                        <label class="block text-xs font-semibold text-[#91A69A] mb-1">
+                            Nome da categoria
+                        </label>
+
+                        <input
+                            type="text"
+                            name="name"
+                            required
+                            maxlength="100"
+                            placeholder="Ex: Alimentação, Salário, Transporte..."
+                            value="<?= e($categoriaEdicao['name'] ?? '') ?>"
+                            class="field">
+
+                    </div>
+
+                    <div class="md:col-span-3">
+
+                        <label class="block text-xs font-semibold text-[#91A69A] mb-1">
+                            Tipo
+                        </label>
+
+                        <select name="type" required class="field">
+
+                            <option value="income"
+                                <?= ($categoriaEdicao['type'] ?? '') === 'income' ? 'selected' : '' ?>>
+                                Receita
+                            </option>
+
+                            <option value="expense"
+                                <?= ($categoriaEdicao['type'] ?? 'expense') === 'expense' ? 'selected' : '' ?>>
+                                Despesa
+                            </option>
+
+                        </select>
+
+                    </div>
+
+                    <div class="md:col-span-3">
+
+                        <button
+                            type="submit"
+                            name="salvar"
+                            class="w-full flex items-center justify-center gap-2 bg-[#35E08B] hover:bg-[#75F3AE] text-[#101713] font-bold text-sm rounded-lg px-5 py-3 transition">
+
+                            <i data-lucide="plus" class="w-4 h-4"></i>
+
+                            <?= $categoriaEdicao ? 'Salvar alterações' : 'Adicionar categoria' ?>
+
+                        </button>
+
+                    </div>
+
+                </div>
+
+                <p class="flex items-center gap-2 text-[11px] text-[#718477] mt-5">
+                    <i data-lucide="sparkles" class="w-3.5 h-3.5 text-[#35E08B]"></i>
+                    A cor e o ícone são escolhidos automaticamente pelo MoneyFlow.
+                </p>
+
+            </form>
+
+        </section>
+
+        <div class="border-t border-white/[0.07] mb-10"></div>
+
+        <!-- LISTAGEM -->
+
+        <div class="grid grid-cols-1 xl:grid-cols-2 gap-12">
 
             <!-- RECEITAS -->
 
-            <section class="bg-panel border border-white/5 rounded-2xl p-5">
+            <section>
 
-                <div class="flex items-center justify-between mb-5">
-                    <div class="flex items-center gap-3">
-                        <div class="w-10 h-10 rounded-xl bg-green-500/10 flex items-center justify-center">
-                            <i data-lucide="trending-up" class="w-5 h-5 text-green-400"></i>
+                <div class="flex items-center justify-between mb-6">
+
+                    <div>
+                        <div class="flex items-center gap-2">
+                            <i data-lucide="trending-up" class="w-5 h-5 text-[#35E08B]"></i>
+
+                            <h3 class="font-bold">
+                                Receitas
+                            </h3>
                         </div>
-                        <div>
-                            <h3 class="font-bold">Receitas</h3>
-                            <p class="text-xs text-slate-500">Categorias de entrada</p>
-                        </div>
+
+                        <p class="text-xs text-[#718477] mt-1">
+                            Categorias de entrada
+                        </p>
                     </div>
 
-                    <span class="text-xs bg-green-500/10 text-green-400 px-3 py-1.5 rounded-full">
+                    <span class="text-xs text-[#35E08B]">
                         <?= count($receitas) ?> categorias
                     </span>
+
                 </div>
 
-                <div class="space-y-3">
+                <div>
 
                     <?php if (empty($receitas)): ?>
-                        <p class="text-center text-slate-500 py-8 text-sm">
+
+                        <p class="text-sm text-[#718477] py-8">
                             Nenhuma categoria de receita cadastrada.
                         </p>
+
                     <?php endif; ?>
 
                     <?php foreach ($receitas as $cat):
+
                         $cor = corAutomatica($cat['name'], $cat['type']);
                         $icone = iconeAutomatico($cat['name'], $cat['type']);
+
                     ?>
 
-                        <div class="category-card flex items-center justify-between gap-3 p-4 bg-[#0b1120] border border-white/5 rounded-xl">
+                        <div class="category-row flex items-center justify-between gap-3 py-4 border-b border-white/[0.06]">
 
                             <div class="flex items-center gap-3 min-w-0">
 
-                                <div class="w-11 h-11 rounded-xl flex items-center justify-center shrink-0"
-                                     style="background-color: <?= e($cor) ?>20; color: <?= e($cor) ?>">
+                                <div
+                                    class="w-10 h-10 rounded-lg flex items-center justify-center shrink-0"
+                                    style="background: <?= e($cor) ?>18; color: <?= e($cor) ?>">
 
                                     <i data-lucide="<?= e($icone) ?>" class="w-5 h-5"></i>
 
                                 </div>
 
                                 <div class="min-w-0">
-                                    <h4 class="font-semibold text-sm truncate"><?= e($cat['name']) ?></h4>
 
-                                    <p class="text-xs text-slate-500 mt-1">
-                                        <?= (int)$cat['total_transacoes'] ?>
-                                        <?= (int)$cat['total_transacoes'] === 1 ? 'transação' : 'transações' ?>
+                                    <h4 class="text-sm font-semibold truncate">
+                                        <?= e($cat['name']) ?>
+                                    </h4>
+
+                                    <p class="text-[11px] text-[#718477] mt-1">
+                                        <?= (int) $cat['total_transacoes'] ?>
+                                        <?= (int) $cat['total_transacoes'] === 1 ? 'transação' : 'transações' ?>
                                     </p>
+
                                 </div>
 
                             </div>
 
-                            <div class="flex items-center gap-2 shrink-0">
+                            <div class="flex items-center gap-1 shrink-0">
 
                                 <?php if ($cat['user_id'] === null): ?>
-                                    <span class="text-[10px] sm:text-xs text-slate-500 bg-white/5 px-2 py-1 rounded-lg">
+
+                                    <span class="text-[10px] text-[#718477]">
                                         Padrão
                                     </span>
+
                                 <?php else: ?>
 
-                                    <a href="categories.php?edit=<?= (int)$cat['id'] ?>"
-                                       title="Editar"
-                                       class="p-2 rounded-lg text-slate-400 hover:text-green-400 hover:bg-green-500/10">
+                                    <a
+                                        href="categories.php?edit=<?= (int) $cat['id'] ?>"
+                                        title="Editar categoria"
+                                        class="action-button p-2 text-[#819488] hover:text-[#35E08B] hover:bg-[#35E08B]/10 rounded-lg">
+
                                         <i data-lucide="pencil" class="w-4 h-4"></i>
+
                                     </a>
 
-                                    <form method="POST"
-                                          onsubmit="return confirm('Deseja realmente excluir esta categoria?')">
+                                    <form
+                                        method="POST"
+                                        onsubmit="return confirm('Deseja realmente excluir esta categoria?')">
 
-                                        <input type="hidden" name="id" value="<?= (int)$cat['id'] ?>">
+                                        <input
+                                            type="hidden"
+                                            name="id"
+                                            value="<?= (int) $cat['id'] ?>">
 
-                                        <button type="submit" name="excluir"
-                                                title="Excluir"
-                                                class="p-2 rounded-lg text-slate-400 hover:text-red-400 hover:bg-red-500/10">
+                                        <button
+                                            type="submit"
+                                            name="excluir"
+                                            title="Excluir categoria"
+                                            class="action-button p-2 text-[#819488] hover:text-red-400 hover:bg-red-500/10 rounded-lg">
+
                                             <i data-lucide="trash-2" class="w-4 h-4"></i>
+
                                         </button>
 
                                     </form>
@@ -687,82 +902,112 @@ $totalDespesas = count($despesas);
 
             <!-- DESPESAS -->
 
-            <section class="bg-panel border border-white/5 rounded-2xl p-5">
+            <section>
 
-                <div class="flex items-center justify-between mb-5">
-                    <div class="flex items-center gap-3">
-                        <div class="w-10 h-10 rounded-xl bg-red-500/10 flex items-center justify-center">
-                            <i data-lucide="trending-down" class="w-5 h-5 text-red-400"></i>
+                <div class="flex items-center justify-between mb-6">
+
+                    <div>
+                        <div class="flex items-center gap-2">
+
+                            <i data-lucide="trending-down" class="w-5 h-5 text-[#F07878]"></i>
+
+                            <h3 class="font-bold">
+                                Despesas
+                            </h3>
+
                         </div>
-                        <div>
-                            <h3 class="font-bold">Despesas</h3>
-                            <p class="text-xs text-slate-500">Categorias de saída</p>
-                        </div>
+
+                        <p class="text-xs text-[#718477] mt-1">
+                            Categorias de saída
+                        </p>
                     </div>
 
-                    <span class="text-xs bg-red-500/10 text-red-400 px-3 py-1.5 rounded-full">
+                    <span class="text-xs text-[#F07878]">
                         <?= count($despesas) ?> categorias
                     </span>
+
                 </div>
 
-                <div class="space-y-3">
+                <div>
 
                     <?php if (empty($despesas)): ?>
-                        <p class="text-center text-slate-500 py-8 text-sm">
+
+                        <p class="text-sm text-[#718477] py-8">
                             Nenhuma categoria de despesa cadastrada.
                         </p>
+
                     <?php endif; ?>
 
                     <?php foreach ($despesas as $cat):
+
                         $cor = corAutomatica($cat['name'], $cat['type']);
                         $icone = iconeAutomatico($cat['name'], $cat['type']);
+
                     ?>
 
-                        <div class="category-card flex items-center justify-between gap-3 p-4 bg-[#0b1120] border border-white/5 rounded-xl">
+                        <div class="category-row flex items-center justify-between gap-3 py-4 border-b border-white/[0.06]">
 
                             <div class="flex items-center gap-3 min-w-0">
 
-                                <div class="w-11 h-11 rounded-xl flex items-center justify-center shrink-0"
-                                     style="background-color: <?= e($cor) ?>20; color: <?= e($cor) ?>">
+                                <div
+                                    class="w-10 h-10 rounded-lg flex items-center justify-center shrink-0"
+                                    style="background: <?= e($cor) ?>18; color: <?= e($cor) ?>">
 
                                     <i data-lucide="<?= e($icone) ?>" class="w-5 h-5"></i>
 
                                 </div>
 
                                 <div class="min-w-0">
-                                    <h4 class="font-semibold text-sm truncate"><?= e($cat['name']) ?></h4>
 
-                                    <p class="text-xs text-slate-500 mt-1">
-                                        <?= (int)$cat['total_transacoes'] ?>
-                                        <?= (int)$cat['total_transacoes'] === 1 ? 'transação' : 'transações' ?>
+                                    <h4 class="text-sm font-semibold truncate">
+                                        <?= e($cat['name']) ?>
+                                    </h4>
+
+                                    <p class="text-[11px] text-[#718477] mt-1">
+                                        <?= (int) $cat['total_transacoes'] ?>
+                                        <?= (int) $cat['total_transacoes'] === 1 ? 'transação' : 'transações' ?>
                                     </p>
+
                                 </div>
 
                             </div>
 
-                            <div class="flex items-center gap-2 shrink-0">
+                            <div class="flex items-center gap-1 shrink-0">
 
                                 <?php if ($cat['user_id'] === null): ?>
-                                    <span class="text-[10px] sm:text-xs text-slate-500 bg-white/5 px-2 py-1 rounded-lg">
+
+                                    <span class="text-[10px] text-[#718477]">
                                         Padrão
                                     </span>
+
                                 <?php else: ?>
 
-                                    <a href="categories.php?edit=<?= (int)$cat['id'] ?>"
-                                       title="Editar"
-                                       class="p-2 rounded-lg text-slate-400 hover:text-green-400 hover:bg-green-500/10">
+                                    <a
+                                        href="categories.php?edit=<?= (int) $cat['id'] ?>"
+                                        title="Editar categoria"
+                                        class="action-button p-2 text-[#819488] hover:text-[#35E08B] hover:bg-[#35E08B]/10 rounded-lg">
+
                                         <i data-lucide="pencil" class="w-4 h-4"></i>
+
                                     </a>
 
-                                    <form method="POST"
-                                          onsubmit="return confirm('Deseja realmente excluir esta categoria?')">
+                                    <form
+                                        method="POST"
+                                        onsubmit="return confirm('Deseja realmente excluir esta categoria?')">
 
-                                        <input type="hidden" name="id" value="<?= (int)$cat['id'] ?>">
+                                        <input
+                                            type="hidden"
+                                            name="id"
+                                            value="<?= (int) $cat['id'] ?>">
 
-                                        <button type="submit" name="excluir"
-                                                title="Excluir"
-                                                class="p-2 rounded-lg text-slate-400 hover:text-red-400 hover:bg-red-500/10">
+                                        <button
+                                            type="submit"
+                                            name="excluir"
+                                            title="Excluir categoria"
+                                            class="action-button p-2 text-[#819488] hover:text-red-400 hover:bg-red-500/10 rounded-lg">
+
                                             <i data-lucide="trash-2" class="w-4 h-4"></i>
+
                                         </button>
 
                                     </form>
@@ -781,7 +1026,7 @@ $totalDespesas = count($despesas);
 
         </div>
 
-        <footer class="text-center text-xs text-slate-600 mt-10 pb-5">
+        <footer class="text-center text-[11px] text-[#607267] mt-16 pb-6">
             MoneyFlow © <?= date('Y') ?> — Controle financeiro inteligente.
         </footer>
 
@@ -791,12 +1036,12 @@ $totalDespesas = count($despesas);
 
 <script>
     lucide.createIcons();
-                                    
+
     function toggleSidebar() {
         const sidebar = document.getElementById('sidebar');
         const overlay = document.getElementById('overlay');
 
-        sidebar.classList.toggle('-translate-x-full');
+        sidebar.classList.toggle('open');
         overlay.classList.toggle('active');
     }
 </script>

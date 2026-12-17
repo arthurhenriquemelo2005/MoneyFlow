@@ -1,3 +1,4 @@
+
 <?php
 require_once 'auth.php';
 require_once 'database.php';
@@ -19,7 +20,6 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         $sql = "SELECT id, name, email, password FROM users WHERE email = ?";
         $stmt = $pdo->prepare($sql);
         $stmt->execute([$email]);
-
         $usuario = $stmt->fetch();
 
         if ($usuario && password_verify($senha, $usuario['password'])) {
@@ -39,55 +39,65 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 
 $emailValue = htmlspecialchars($_POST['email'] ?? '', ENT_QUOTES, 'UTF-8');
 ?>
+
 <!DOCTYPE html>
 <html lang="pt-BR">
+
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
+
     <title>Entrar | MoneyFlow</title>
 
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-    <link href="https://fonts.googleapis.com/css2?family=Manrope:wght@400;500;600&display=swap" rel="stylesheet">
+    <link href="https://fonts.googleapis.com/css2?family=Manrope:wght@400;500;600;700&display=swap" rel="stylesheet">
 
     <style>
         :root {
-            --bg: #121816;
-            --text: #e8eeea;
-            --muted: #94a39b;
-            --accent: #5fd49a;
-            --error: #ff9b9b;
-            --line: rgba(232, 238, 234, .16);
-            --soft: rgba(232, 238, 234, .035);
-            --field: rgba(232, 238, 234, .05);
-            --radius: 10px;
+            --bg: #101713;
+            --text: #edf7f0;
+            --muted: #91a69a;
+            --accent: #35e08b;
+            --accent-light: #75f3ae;
+            --error: #ff9292;
+            --line: rgba(167, 197, 178, .14);
+            --soft: rgba(255, 255, 255, .018);
+            --field: rgba(255, 255, 255, .025);
         }
 
-        *, *::before, *::after { box-sizing: border-box; margin: 0; }
+        * {
+            box-sizing: border-box;
+            margin: 0;
+        }
 
         body {
             min-height: 100vh;
-            min-height: 100dvh;
-            font-family: 'Manrope', system-ui, sans-serif;
+            font-family: 'Manrope', sans-serif;
             font-size: 15px;
             line-height: 1.5;
             color: var(--text);
-            background: var(--bg);
+            background:
+                radial-gradient(circle at 80% 15%, rgba(53, 224, 139, .07), transparent 30%),
+                var(--bg);
             -webkit-font-smoothing: antialiased;
         }
 
         .page {
             min-height: 100vh;
-            min-height: 100dvh;
             display: grid;
             grid-template-columns: 1fr 1fr;
         }
+
+        /* LOGO */
 
         .logo {
             display: flex;
             align-items: center;
             gap: 8px;
-            font-weight: 600;
+            font-weight: 700;
+            letter-spacing: -.4px;
+            color: #f0fff5;
         }
 
         .logo::before {
@@ -96,49 +106,101 @@ $emailValue = htmlspecialchars($_POST['email'] ?? '', ENT_QUOTES, 'UTF-8');
             height: 8px;
             border-radius: 50%;
             background: var(--accent);
+            box-shadow: 0 0 12px rgba(53, 224, 139, .65);
         }
 
-        /* ---------- Metade de informação ---------- */
+        /* PAINEL INFORMATIVO */
+
         .info {
             display: flex;
             flex-direction: column;
             justify-content: space-between;
             padding: 56px 64px;
-            background: var(--soft);
-            border-right: 1px solid var(--line);
+            position: relative;
+            overflow: hidden;
+            background:
+                radial-gradient(ellipse at 15% 85%, rgba(53, 224, 139, .07), transparent 42%),
+                var(--soft);
+            border-right: 1px solid rgba(53, 224, 139, .13);
+            animation: fadeIn .8s ease both;
+        }
+
+        .info > * {
+            position: relative;
+            z-index: 1;
         }
 
         .info h2 {
             max-width: 14ch;
             font-size: 40px;
             font-weight: 600;
-            letter-spacing: -.03em;
+            letter-spacing: -.04em;
             line-height: 1.12;
+            color: #f0fff5;
+            animation: slideUp .7s ease .1s both;
         }
 
         .info .sub {
             margin-top: 16px;
             max-width: 38ch;
             color: var(--muted);
+            animation: slideUp .7s ease .2s both;
         }
 
-        .points { list-style: none; padding: 0; max-width: 380px; }
+        .points {
+            list-style: none;
+            padding: 0;
+            max-width: 380px;
+        }
 
         .points li {
             padding: 16px 0;
             border-top: 1px solid var(--line);
             color: var(--muted);
             font-size: 14px;
+            opacity: 0;
+            animation: pointEntrance .6s ease forwards;
+            transition: transform .25s ease, border-color .25s ease;
         }
+
+        .points li:nth-child(1) { animation-delay: .3s; }
+        .points li:nth-child(2) { animation-delay: .45s; }
+        .points li:nth-child(3) { animation-delay: .6s; }
 
         .points li strong {
             display: block;
-            color: var(--text);
-            font-weight: 500;
+            margin-bottom: 2px;
+            color: #e6f5eb;
             font-size: 15px;
+            font-weight: 600;
+            transition: color .25s ease;
         }
 
-        /* ---------- Metade do login ---------- */
+        .points li:hover {
+            transform: translateX(5px);
+            border-color: var(--accent);
+        }
+
+        .points li:hover strong {
+            color: var(--accent);
+        }
+
+        .info::before {
+            content: "";
+            position: absolute;
+            width: 300px;
+            height: 300px;
+            top: 25%;
+            left: -180px;
+            border-radius: 50%;
+            background: rgba(53, 224, 139, .09);
+            filter: blur(100px);
+            pointer-events: none;
+            animation: glow 9s ease-in-out infinite alternate;
+        }
+
+        /* ÁREA DE LOGIN */
+
         .login {
             display: flex;
             align-items: center;
@@ -146,211 +208,329 @@ $emailValue = htmlspecialchars($_POST['email'] ?? '', ENT_QUOTES, 'UTF-8');
             padding: 48px 24px;
         }
 
-        .login main { width: 100%; max-width: 360px; }
+        .login main {
+            width: 100%;
+            max-width: 360px;
+        }
 
-        .mobile-logo { display: none; margin-bottom: 56px; }
+        .mobile-logo {
+            display: none;
+            margin-bottom: 56px;
+        }
 
         h1 {
             font-size: 30px;
             font-weight: 600;
-            letter-spacing: -.025em;
+            letter-spacing: -.035em;
             line-height: 1.15;
+            color: #f0fff5;
         }
 
         .lead {
             margin: 8px 0 40px;
             color: var(--muted);
+            font-size: 14px;
         }
 
-        form { display: grid; gap: 32px; }
+        /* FORMULÁRIO COMPACTO */
+
+        form {
+            display: grid;
+            gap: 32px;
+        }
 
         .field label {
             display: block;
             margin-bottom: 2px;
-            font-size: 13px;
-            font-weight: 500;
-            color: var(--muted);
+            color: #a5c4b0;
+            font-size: 12px;
+            font-weight: 600;
+            letter-spacing: .02em;
+            transition: color .2s ease;
         }
 
-        .control { position: relative; }
+        .field:focus-within label {
+            color: var(--accent);
+        }
+
+        .control {
+            position: relative;
+        }
 
         input {
             width: 100%;
             height: 44px;
             padding: 0;
-            font: inherit;
-            font-size: 16px;
+            font-family: inherit;
+            font-size: 15px;
             color: var(--text);
             background: transparent;
             border: 0;
-            border-bottom: 1px solid var(--line);
+            border-bottom: 1px solid rgba(167, 197, 178, .25);
             border-radius: 0;
             outline: none;
-            transition: border-color .15s, box-shadow .15s;
+            transition: border-color .2s ease, box-shadow .2s ease;
         }
 
-        input::placeholder { color: var(--muted); opacity: .5; }
-        input:hover { border-bottom-color: rgba(232, 238, 234, .35); }
+        input::placeholder {
+            color: #71877a;
+            opacity: .7;
+        }
+
+        input:hover {
+            border-bottom-color: rgba(53, 224, 139, .5);
+        }
 
         input:focus {
             border-bottom-color: var(--accent);
-            box-shadow: 0 1px 0 0 var(--accent);
+            box-shadow: 0 1px 0 var(--accent);
         }
 
-        input:-webkit-autofill {
-            -webkit-text-fill-color: var(--text);
-            box-shadow: 0 0 0 100px var(--bg) inset;
-            caret-color: var(--text);
+        input.has-toggle {
+            padding-right: 75px;
         }
-
-        input.has-toggle { padding-right: 64px; }
 
         .toggle {
             position: absolute;
             top: 50%;
             right: 0;
             transform: translateY(-50%);
-            height: 36px;
-            padding: 0 0 0 12px;
+            padding: 5px 0 5px 10px;
             font: inherit;
-            font-size: 13px;
-            font-weight: 500;
+            font-size: 12px;
+            font-weight: 600;
             color: var(--muted);
             background: none;
             border: 0;
-            border-radius: 6px;
             cursor: pointer;
-            transition: color .15s;
+            transition: color .2s ease;
         }
 
-        .toggle:hover { color: var(--text); }
+        .toggle:hover {
+            color: var(--accent);
+        }
+
+        /* ERRO */
 
         .error {
             margin-bottom: 24px;
-            font-size: 13px;
-            font-weight: 500;
             color: var(--error);
+            font-size: 13px;
         }
 
+        /* BOTÃO */
+
         button.submit {
-            display: inline-flex;
+            display: flex;
             align-items: center;
             justify-content: center;
-            gap: 10px;
-            height: 52px;
+            gap: 9px;
             width: 100%;
-            margin-top: 16px;
-            font: inherit;
-            font-weight: 600;
-            color: var(--bg);
-            background: var(--accent);
+            height: 46px;
+            margin-top: 4px;
             border: 0;
-            border-radius: 999px;
+            border-radius: 7px;
+            font: inherit;
+            font-size: 13px;
+            font-weight: 700;
+            letter-spacing: .01em;
+            color: #07150d;
+            background: linear-gradient(110deg, #35e08b, #75f3ae);
             cursor: pointer;
-            box-shadow: 0 8px 24px -10px rgba(95, 212, 154, .6);
-            transition: transform .2s, box-shadow .2s, filter .2s;
+            box-shadow: 0 4px 18px rgba(53, 224, 139, .12);
+            transition: transform .2s ease, filter .2s ease, box-shadow .2s ease;
         }
 
         button.submit:hover {
-            transform: translateY(-1px);
-            filter: brightness(1.05);
-            box-shadow: 0 12px 28px -10px rgba(95, 212, 154, .7);
+            filter: brightness(1.08);
+            transform: translateY(-2px);
+            box-shadow: 0 7px 22px rgba(53, 224, 139, .2);
         }
 
-        button.submit:active { transform: translateY(0) scale(.99); }
-
-        button.submit .arrow { transition: transform .2s; }
-        button.submit:hover .arrow { transform: translateX(3px); }
-
-        .spinner {
-            display: none;
-            width: 16px;
-            height: 16px;
-            border: 2px solid rgba(18, 24, 22, .25);
-            border-top-color: var(--bg);
-            border-radius: 50%;
-            animation: spin .7s linear infinite;
+        button.submit:active {
+            transform: translateY(0);
         }
-
-        button.submit.loading .arrow { display: none; }
-        button.submit.loading .spinner { display: block; }
 
         button.submit:disabled {
+            opacity: .7;
             cursor: progress;
-            opacity: .85;
-            transform: none;
-            box-shadow: none;
         }
 
-        @keyframes spin { to { transform: rotate(360deg); } }
+        /* CADASTRO */
 
         .signup {
             margin-top: 32px;
             text-align: center;
-            font-size: 13px;
+            font-size: 12px;
             color: var(--muted);
         }
 
         .signup a {
-            color: var(--text);
-            font-weight: 500;
-            text-underline-offset: 3px;
-            transition: color .15s;
+            color: var(--accent);
+            font-weight: 700;
+            text-decoration: none;
+            transition: color .2s ease;
         }
 
-        .signup a:hover { color: var(--accent); }
+        .signup a:hover {
+            color: var(--accent-light);
+            text-decoration: underline;
+            text-underline-offset: 3px;
+        }
 
-        :focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; }
-        input:focus-visible { outline: none; }
+        :focus-visible {
+            outline: 2px solid var(--accent);
+            outline-offset: 4px;
+        }
+
+        input:focus-visible {
+            outline: none;
+        }
+
+        /* ANIMAÇÕES */
+
+        @keyframes fadeIn {
+            from { opacity: 0; }
+            to { opacity: 1; }
+        }
+
+        @keyframes slideUp {
+            from {
+                opacity: 0;
+                transform: translateY(14px);
+            }
+            to {
+                opacity: 1;
+                transform: translateY(0);
+            }
+        }
+
+        @keyframes pointEntrance {
+            from {
+                opacity: 0;
+                translate: 0 12px;
+            }
+            to {
+                opacity: 1;
+                translate: 0 0;
+            }
+        }
+
+        @keyframes glow {
+            from { transform: translate(0, 0); }
+            to { transform: translate(90px, 35px); }
+        }
+
+        /* RESPONSIVIDADE */
 
         @media (max-width: 900px) {
-            .page { grid-template-columns: 1fr; }
-            .info { display: none; }
-            .mobile-logo { display: flex; }
-            .login { align-items: flex-start; padding-top: 56px; }
+            .page {
+                grid-template-columns: 1fr;
+            }
+
+            .info {
+                display: none;
+            }
+
+            .mobile-logo {
+                display: flex;
+            }
+
+            .login {
+                align-items: flex-start;
+                padding-top: 56px;
+            }
+        }
+
+        @media (max-width: 480px) {
+            .login {
+                padding-right: 26px;
+                padding-left: 26px;
+            }
+
+            .login main {
+                max-width: 100%;
+            }
+
+            h1 {
+                font-size: 27px;
+            }
         }
 
         @media (prefers-reduced-motion: reduce) {
-            *, *::before, *::after { transition: none !important; }
+            *,
+            *::before,
+            *::after {
+                animation: none !important;
+                transition: none !important;
+            }
+
+            .points li {
+                opacity: 1;
+                translate: none;
+            }
         }
     </style>
 </head>
 
 <body>
+
 <div class="page">
 
-    <!-- Metade de informação -->
     <aside class="info">
+
         <div class="logo">MoneyFlow</div>
 
         <div>
-            <h2>Seu dinheiro, sem complicação.</h2>
-            <p class="sub">Registre o que entra e o que sai e acompanhe o saldo do mês em um só lugar.</p>
+            <h2>Mais controle. Mais possibilidades.</h2>
+
+            <p class="sub">
+                Tenha uma visão clara do seu dinheiro.
+                Organize suas finanças, acompanhe seus resultados
+                e tome decisões com mais confiança.
+            </p>
         </div>
 
         <ul class="points">
-            <li><strong>Registre em segundos</strong>Entradas e saídas, com categoria e data.</li>
-            <li><strong>Veja o saldo do mês</strong>Quanto entrou, quanto saiu e quanto sobrou.</li>
-            <li><strong>Entenda seus gastos</strong>Descubra para onde seu dinheiro está indo.</li>
+            <li>
+                <strong>Organize seu dinheiro</strong>
+                Receitas e despesas reunidas em um só lugar.
+            </li>
+
+            <li>
+                <strong>Entenda seus gastos</strong>
+                Acompanhe seus resultados e veja para onde seu dinheiro vai.
+            </li>
+
+            <li>
+                <strong>Planeje com mais clareza</strong>
+                Tenha informações para tomar decisões financeiras melhores.
+            </li>
         </ul>
+
     </aside>
 
-    <!-- Metade do login -->
     <div class="login">
+
         <main>
+
             <div class="logo mobile-logo">MoneyFlow</div>
 
             <h1>Bem-vindo de volta</h1>
+
             <p class="lead">Entre para acessar sua conta.</p>
 
             <?php if ($erro): ?>
-                <p class="error" role="alert"><?= htmlspecialchars($erro, ENT_QUOTES, 'UTF-8') ?></p>
+                <p class="error" role="alert">
+                    <?= htmlspecialchars($erro, ENT_QUOTES, 'UTF-8') ?>
+                </p>
             <?php endif; ?>
 
             <form method="POST" id="login-form">
 
                 <div class="field">
                     <label for="email">E-mail</label>
+
                     <input
                         type="email"
                         id="email"
@@ -360,12 +540,12 @@ $emailValue = htmlspecialchars($_POST['email'] ?? '', ENT_QUOTES, 'UTF-8');
                         inputmode="email"
                         value="<?= $emailValue ?>"
                         placeholder="seu@email.com"
-                        <?= $emailValue === '' ? 'autofocus' : '' ?>
                     >
                 </div>
 
                 <div class="field">
                     <label for="senha">Senha</label>
+
                     <div class="control">
                         <input
                             class="has-toggle"
@@ -375,46 +555,57 @@ $emailValue = htmlspecialchars($_POST['email'] ?? '', ENT_QUOTES, 'UTF-8');
                             required
                             autocomplete="current-password"
                             placeholder="Sua senha"
-                            <?= $emailValue !== '' ? 'autofocus' : '' ?>
                         >
-                        <button type="button" class="toggle" id="toggle" aria-controls="senha">Mostrar</button>
+
+                        <button
+                            type="button"
+                            class="toggle"
+                            id="toggle"
+                            aria-controls="senha"
+                        >
+                            Mostrar
+                        </button>
                     </div>
                 </div>
 
                 <button type="submit" class="submit" id="submit">
                     <span id="submit-text">Entrar</span>
-                    <svg class="arrow" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14"/><path d="m13 6 6 6-6 6"/></svg>
-                    <span class="spinner" aria-hidden="true"></span>
                 </button>
 
             </form>
 
-            <p class="signup">Não tem conta? <a href="register.php">Criar conta</a></p>
+            <p class="signup">
+                Não tem conta?
+                <a href="register.php">Criar conta</a>
+            </p>
+
         </main>
+
     </div>
 
 </div>
 
 <script>
-    (function () {
-        var senha = document.getElementById('senha');
-        var toggle = document.getElementById('toggle');
-        var form = document.getElementById('login-form');
-        var submit = document.getElementById('submit');
+(function () {
+    var senha = document.getElementById('senha');
+    var toggle = document.getElementById('toggle');
+    var form = document.getElementById('login-form');
+    var submit = document.getElementById('submit');
 
-        toggle.addEventListener('click', function () {
-            var mostrar = senha.type === 'password';
-            senha.type = mostrar ? 'text' : 'password';
-            toggle.textContent = mostrar ? 'Ocultar' : 'Mostrar';
-            senha.focus();
-        });
+    toggle.addEventListener('click', function () {
+        var mostrar = senha.type === 'password';
 
-        form.addEventListener('submit', function () {
-            document.getElementById('submit-text').textContent = 'Entrando...';
-            submit.classList.add('loading');
-            setTimeout(function () { submit.disabled = true; }, 0);
-        });
-    })();
+        senha.type = mostrar ? 'text' : 'password';
+        toggle.textContent = mostrar ? 'Ocultar' : 'Mostrar';
+
+        senha.focus();
+    });
+
+    form.addEventListener('submit', function () {
+        document.getElementById('submit-text').textContent = 'Entrando...';
+        submit.disabled = true;
+    });
+})();
 </script>
 
 </body>
