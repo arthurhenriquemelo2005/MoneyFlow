@@ -1,26 +1,9 @@
-
 <?php
-session_start();
 require_once 'database.php';
+require_once 'auth.php';
 
-// Verificar autenticação
-if (!isset($_SESSION['user_id'])) {
-    header("Location: login.php");
-    exit;
-}
-
-// Buscar usuário autenticado
-$userId = $_SESSION['user_id'];
-
-$stmt = $pdo->prepare("SELECT * FROM users WHERE id = ?");
-$stmt->execute([$userId]);
-$user = $stmt->fetch();
-
-if (!$user) {
-    session_destroy();
-    header("Location: login.php");
-    exit;
-}
+$user = exigirLogin($pdo);
+$userId = (int) $user['id'];
 
 // Mês atual
 $mesAtual = date('m');
@@ -185,7 +168,6 @@ $valoresCategorias = array_map(
 
     <title>MoneyFlow | Dashboard</title>
 
-    <!-- Tailwind -->
     <script src="https://cdn.tailwindcss.com"></script>
 
     <script>
@@ -209,12 +191,10 @@ $valoresCategorias = array_map(
         }
     </script>
 
-    <!-- Fontes -->
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link href="https://fonts.googleapis.com/css2?family=Manrope:wght@400;500;600;700;800&display=swap" rel="stylesheet">
 
-    <!-- Bibliotecas -->
     <script src="https://unpkg.com/lucide@latest"></script>
     <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
 
@@ -231,8 +211,6 @@ $valoresCategorias = array_map(
             background: #101713;
             color: #EDF7F0;
         }
-
-        /* MENU LATERAL */
 
         .sidebar {
             background: #101713;
@@ -256,8 +234,6 @@ $valoresCategorias = array_map(
             color: #35E08B;
         }
 
-        /* BOTÃO PRINCIPAL */
-
         .primary-button {
             background: #35E08B;
             color: #101713;
@@ -268,8 +244,6 @@ $valoresCategorias = array_map(
             background: #75F3AE;
             transform: translateY(-2px);
         }
-
-        /* INDICADORES */
 
         .metric {
             min-width: 0;
@@ -289,8 +263,6 @@ $valoresCategorias = array_map(
             overflow-wrap: anywhere;
         }
 
-        /* SEÇÕES */
-
         .section-divider {
             border-top: 1px solid rgba(255,255,255,.07);
         }
@@ -306,8 +278,6 @@ $valoresCategorias = array_map(
             font-size: 13px;
             margin-top: 5px;
         }
-
-        /* GRÁFICOS */
 
         .chart-card {
             min-width: 0;
@@ -325,8 +295,6 @@ $valoresCategorias = array_map(
             height: 230px;
         }
 
-        /* TRANSAÇÕES */
-
         .table-row {
             transition: background .2s ease;
         }
@@ -334,8 +302,6 @@ $valoresCategorias = array_map(
         .table-row:hover {
             background: rgba(53,224,139,.035);
         }
-
-        /* MENU MOBILE */
 
         .mobile-nav {
             scrollbar-width: none;
@@ -365,8 +331,6 @@ $valoresCategorias = array_map(
         .mobile-nav-link.active {
             border-bottom: 2px solid #35E08B;
         }
-
-        /* ANIMAÇÕES */
 
         .fade-in {
             animation: fadeIn .55s ease both;
@@ -464,6 +428,11 @@ $valoresCategorias = array_map(
                     Categorias
                 </a>
 
+                <a href="budget.php" class="sidebar-link flex items-center gap-3 text-sm font-medium">
+                    <i data-lucide="target" class="w-[18px] h-[18px]"></i>
+                    Planejamento
+                </a>
+
                 <a href="reports.php" class="sidebar-link flex items-center gap-3 text-sm font-medium">
                     <i data-lucide="chart-pie" class="w-[18px] h-[18px]"></i>
                     Relatórios
@@ -551,6 +520,11 @@ $valoresCategorias = array_map(
                 Categorias
             </a>
 
+            <a href="budget.php" class="mobile-nav-link">
+                <i data-lucide="target" class="w-4 h-4"></i>
+                Planejamento
+            </a>
+
             <a href="reports.php" class="mobile-nav-link">
                 <i data-lucide="chart-pie" class="w-4 h-4"></i>
                 Relatórios
@@ -592,17 +566,14 @@ $valoresCategorias = array_map(
         <!-- RESUMO FINANCEIRO -->
         <section class="grid grid-cols-1 sm:grid-cols-3 gap-7 sm:gap-5 mb-12 fade-in fade-delay-1">
 
-            <!-- SALDO -->
             <div class="metric">
 
                 <div class="flex items-center gap-2 text-muted">
-
                     <i data-lucide="wallet" class="w-4 h-4 text-accent"></i>
 
                     <span class="metric-label">
                         Saldo acumulado
                     </span>
-
                 </div>
 
                 <h3 class="metric-value <?= $saldoTotal >= 0 ? 'text-white' : 'text-danger' ?>">
@@ -615,17 +586,14 @@ $valoresCategorias = array_map(
 
             </div>
 
-            <!-- RECEITAS -->
             <div class="metric sm:border-l sm:border-white/[0.07] sm:pl-6">
 
                 <div class="flex items-center gap-2 text-muted">
-
                     <i data-lucide="trending-up" class="w-4 h-4 text-accent"></i>
 
                     <span class="metric-label">
                         Receitas do mês
                     </span>
-
                 </div>
 
                 <h3 class="metric-value text-accent">
@@ -638,17 +606,14 @@ $valoresCategorias = array_map(
 
             </div>
 
-            <!-- DESPESAS -->
             <div class="metric sm:border-l sm:border-white/[0.07] sm:pl-6">
 
                 <div class="flex items-center gap-2 text-muted">
-
                     <i data-lucide="trending-down" class="w-4 h-4 text-danger"></i>
 
                     <span class="metric-label">
                         Despesas do mês
                     </span>
-
                 </div>
 
                 <h3 class="metric-value text-danger">
@@ -679,7 +644,6 @@ $valoresCategorias = array_map(
                 </div>
 
                 <div class="flex items-center gap-2 text-xs text-muted">
-
                     <span class="w-2 h-2 rounded-full bg-accent"></span>
 
                     <span class="text-white font-bold">
@@ -687,7 +651,6 @@ $valoresCategorias = array_map(
                     </span>
 
                     transações registradas
-
                 </div>
 
             </div>
@@ -727,7 +690,6 @@ $valoresCategorias = array_map(
 
             <div class="grid grid-cols-1 xl:grid-cols-3 gap-10">
 
-                <!-- EVOLUÇÃO FINANCEIRA -->
                 <div class="xl:col-span-2 chart-card">
 
                     <div class="flex flex-wrap justify-between items-start gap-3 mb-7">
@@ -785,7 +747,6 @@ $valoresCategorias = array_map(
                             <canvas id="graficoCategorias"></canvas>
                         </div>
 
-                        <!-- LEGENDA DAS CATEGORIAS -->
                         <div class="mt-7 space-y-4">
 
                             <?php foreach ($despesasCategorias as $indice => $categoria): ?>
@@ -946,17 +907,14 @@ $valoresCategorias = array_map(
 
 </div>
 
-<!-- SCRIPTS DOS GRÁFICOS -->
 <script>
 
     lucide.createIcons();
 
-    // Identidade visual dos gráficos
     Chart.defaults.color = '#91A69A';
     Chart.defaults.font.family = 'Manrope';
     Chart.defaults.font.size = 11;
 
-    // Formatação monetária
     const formatarMoeda = valor => {
         return new Intl.NumberFormat('pt-BR', {
             style: 'currency',
@@ -965,7 +923,6 @@ $valoresCategorias = array_map(
         }).format(valor);
     };
 
-    // Dados vindos do PHP
     const historicoLabels = <?= json_encode($labelsHistorico) ?>;
     const receitasHistorico = <?= json_encode($receitasHistorico) ?>;
     const despesasHistorico = <?= json_encode($despesasHistorico) ?>;
@@ -973,7 +930,6 @@ $valoresCategorias = array_map(
     const categoriasLabels = <?= json_encode($labelsCategorias) ?>;
     const categoriasValores = <?= json_encode($valoresCategorias) ?>;
 
-    // CORES DO SISTEMA
     const cores = {
         fundo: '#101713',
         painel: '#101713',
@@ -984,7 +940,6 @@ $valoresCategorias = array_map(
         vermelho: '#F07878'
     };
 
-    // TOOLTIP PADRÃO
     const tooltipPadrao = {
         backgroundColor: '#19251E',
         titleColor: cores.texto,

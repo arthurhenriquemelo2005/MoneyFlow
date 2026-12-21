@@ -1,30 +1,16 @@
 
 <?php
-session_start();
 require_once 'database.php';
+require_once 'auth.php';
 
 date_default_timezone_set('America/Sao_Paulo');
 
+$user = exigirLogin($pdo);
+$userId = (int) $user['id'];
+
 /* =========================================
-   AUTENTICAÇÃO
+   FUNÇÕES AUXILIARES
 ========================================= */
-
-if (!isset($_SESSION['user_id'])) {
-    header('Location: login.php');
-    exit;
-}
-
-$userId = (int) $_SESSION['user_id'];
-
-$stmt = $pdo->prepare("SELECT id, name FROM users WHERE id = ?");
-$stmt->execute([$userId]);
-$user = $stmt->fetch();
-
-if (!$user) {
-    session_destroy();
-    header('Location: login.php');
-    exit;
-}
 
 /* =========================================
    FUNÇÕES AUXILIARES
@@ -516,6 +502,11 @@ $totalDespesas = count($despesas);
             <i data-lucide="tags" class="w-[18px] h-[18px]"></i>
             Categorias
         </a>
+
+                <a href="budget.php" class="nav-link">
+                    <i data-lucide="target" class="w-[18px] h-[18px]"></i>
+                    Planejamento
+                </a>
 
         <a href="reports.php" class="nav-link">
             <i data-lucide="chart-pie" class="w-[18px] h-[18px]"></i>
