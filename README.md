@@ -44,8 +44,15 @@ Mais do que desenvolver uma aplicação, este projeto também é uma oportunidad
 - [x] Autenticação e gerenciamento de sessões.
 - [x] Proteção CSRF nos formulários.
 - [x] Encerramento seguro de sessão.
+<<<<<<< HEAD
 - [x] Melhorias na segurança da aplicação.
 - [ ] Configuração de credenciais por variáveis de ambiente.
+=======
+- [x] Configuração das credenciais por variáveis de ambiente (`.env`).
+- [x] Proteção do arquivo `.env` contra acesso direto e envio ao Git.
+- [x] Remoção do script de criação manual do usuário de teste.
+- [x] Melhorias na segurança da aplicação.
+>>>>>>> 158e2bb (seguranca: remover usuario de teste e adicionar configuracao de ambiente)
 - [ ] Otimizações de desempenho.
 - [ ] Novas funcionalidades financeiras.
 
@@ -62,11 +69,16 @@ Mais do que desenvolver uma aplicação, este projeto também é uma oportunidad
 
 ## 🔒 Segurança
 
+<<<<<<< HEAD
 O MoneyFlow também está passando por melhorias relacionadas à segurança da aplicação.
+=======
+O MoneyFlow também está recebendo melhorias relacionadas à segurança da aplicação.
+>>>>>>> 158e2bb (seguranca: remover usuario de teste e adicionar configuracao de ambiente)
 
 Entre as implementações realizadas estão:
 
 - Autenticação e controle de acesso às páginas.
+<<<<<<< HEAD
 - Gerenciamento de sessões.
 - Proteção CSRF nos formulários.
 - Validação de requisições POST.
@@ -74,6 +86,14 @@ Entre as implementações realizadas estão:
 - Separação da lógica de autenticação em arquivo próprio.
 
 Outras melhorias de segurança estão planejadas para as próximas etapas do desenvolvimento.
+=======
+- Gerenciamento e encerramento seguro de sessões.
+- Proteção CSRF nos formulários e requisições POST.
+- Separação das credenciais do banco de dados em variáveis de ambiente.
+- Arquivo `.env` excluído do Git por meio do `.gitignore`.
+- Bloqueio de acesso direto ao `.env` pelo Apache.
+- Remoção do script utilizado para criar manualmente o usuário de teste.
+>>>>>>> 158e2bb (seguranca: remover usuario de teste e adicionar configuracao de ambiente)
 
 ## 🤖 Desenvolvimento com Vibe Coding
 
@@ -106,11 +126,28 @@ O desenvolvimento também envolve estudar as soluções implementadas, compreend
 
 4. Importe a estrutura das tabelas do banco de dados.
 
-5. Configure a conexão com o banco de dados no arquivo `database.php`.
+5. Na pasta do projeto, copie o arquivo `.env.example` e renomeie a cópia para `.env`.
 
-6. Inicie o Apache e o MySQL pelo XAMPP.
+   No Windows PowerShell:
 
-7. Acesse:
+   ```powershell
+   Copy-Item .env.example .env
+   ```
+
+6. Abra o arquivo `.env` e configure os dados de acesso ao seu MySQL:
+
+   ```env
+   DB_HOST=localhost
+   DB_NAME=moneyflow
+   DB_USER=root
+   DB_PASSWORD=root
+   ```
+
+   Ajuste `DB_USER` e `DB_PASSWORD` conforme a configuração do seu MySQL. Se o usuário `root` não tiver senha, deixe `DB_PASSWORD=`.
+
+7. Inicie o Apache e o MySQL pelo XAMPP.
+
+8. Acesse:
 
    ```text
    http://localhost/MoneyFlow/
@@ -120,9 +157,13 @@ O desenvolvimento também envolve estudar as soluções implementadas, compreend
 
 🚧 **Em desenvolvimento!**
 
+<<<<<<< HEAD
 O MoneyFlow continua recebendo novas funcionalidades, melhorias visuais e aprimoramentos de segurança.
 
 O objetivo é evoluir gradualmente o sistema, aprimorando tanto sua estrutura quanto a experiência de utilização.
+=======
+O MoneyFlow continua recebendo novas funcionalidades, melhorias visuais e aprimoramentos de segurança. O objetivo é evoluir gradualmente o sistema, aprimorando tanto sua estrutura quanto a experiência de utilização.
+>>>>>>> 158e2bb (seguranca: remover usuario de teste e adicionar configuracao de ambiente)
 
 ## 👨‍💻 Autor
 

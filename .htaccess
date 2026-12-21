@@ -1,0 +1,6 @@
+# Impede o acesso direto a arquivos de configuração e controle de versão.
+<FilesMatch "^\.env">
+    Require all denied
+</FilesMatch>
+
+RedirectMatch 404 /\.git
