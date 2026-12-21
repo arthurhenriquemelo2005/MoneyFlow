@@ -41,8 +41,13 @@ Mais do que desenvolver uma aplicação, este projeto também é uma oportunidad
 - [x] Gráficos para análise financeira.
 - [x] Visualização de despesas por categoria.
 - [x] Melhorias na experiência do usuário (UX/UI).
+- [x] Autenticação e gerenciamento de sessões.
+- [x] Proteção CSRF nos formulários.
+- [x] Encerramento seguro de sessão.
+- [x] Melhorias na segurança da aplicação.
+- [ ] Configuração de credenciais por variáveis de ambiente.
+- [ ] Otimizações de desempenho.
 - [ ] Novas funcionalidades financeiras.
-- [ ] Otimizações de desempenho e segurança.
 
 ## 🛠️ Tecnologias utilizadas
 
@@ -55,18 +60,35 @@ Mais do que desenvolver uma aplicação, este projeto também é uma oportunidad
 | Lucide Icons | Ícones |
 | Chart.js | Gráficos e visualização de dados |
 
+## 🔒 Segurança
+
+O MoneyFlow também está passando por melhorias relacionadas à segurança da aplicação.
+
+Entre as implementações realizadas estão:
+
+- Autenticação e controle de acesso às páginas.
+- Gerenciamento de sessões.
+- Proteção CSRF nos formulários.
+- Validação de requisições POST.
+- Encerramento seguro de sessões.
+- Separação da lógica de autenticação em arquivo próprio.
+
+Outras melhorias de segurança estão planejadas para as próximas etapas do desenvolvimento.
+
 ## 🤖 Desenvolvimento com Vibe Coding
 
 O projeto está sendo construído com a metodologia **Vibe Coding**, utilizando inteligência artificial como ferramenta de apoio no desenvolvimento.
 
 A IA auxilia na criação de códigos, resolução de problemas, melhorias de interface e implementação de funcionalidades, enquanto o projeto evolui de forma incremental.
 
+O desenvolvimento também envolve estudar as soluções implementadas, compreender sua lógica e aprimorar gradualmente a estrutura da aplicação.
+
 ## ⚙️ Como executar o projeto
 
 ### Pré-requisitos
 
 - XAMPP instalado.
-- PHP.
+- PHP 8.0 ou superior.
 - MySQL.
 - Git.
 
@@ -82,7 +104,7 @@ A IA auxilia na criação de códigos, resolução de problemas, melhorias de in
 
 3. Crie o banco de dados `moneyflow` no phpMyAdmin.
 
-4. Importe a estrutura das tabelas do banco.
+4. Importe a estrutura das tabelas do banco de dados.
 
 5. Configure a conexão com o banco de dados no arquivo `database.php`.
 
@@ -98,7 +120,9 @@ A IA auxilia na criação de códigos, resolução de problemas, melhorias de in
 
 🚧 **Em desenvolvimento!**
 
-O MoneyFlow continua recebendo novas funcionalidades, melhorias visuais e otimizações. O objetivo é evoluir gradualmente o sistema, aprimorando tanto sua estrutura quanto a experiência de utilização.
+O MoneyFlow continua recebendo novas funcionalidades, melhorias visuais e aprimoramentos de segurança.
+
+O objetivo é evoluir gradualmente o sistema, aprimorando tanto sua estrutura quanto a experiência de utilização.
 
 ## 👨‍💻 Autor
 
