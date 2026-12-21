@@ -540,10 +540,13 @@ $totalDespesas = count($despesas);
 
         </div>
 
-        <a href="logout.php" class="nav-link hover:!text-red-400 mt-2">
+        <form method="POST" action="logout.php" class="inline">
+<input type="hidden" name="csrf_token" value="<?= htmlspecialchars(csrfToken(), ENT_QUOTES, 'UTF-8') ?>">
+<button type="submit" class="nav-link hover:!text-red-400 mt-2" style="background:none;border:0;cursor:pointer;">
             <i data-lucide="log-out" class="w-[18px] h-[18px]"></i>
             Sair da conta
-        </a>
+        </button>
+</form>
 
     </div>
 
@@ -690,6 +693,7 @@ $totalDespesas = count($despesas);
             </div>
 
             <form method="POST">
+<input type="hidden" name="csrf_token" value="<?= htmlspecialchars(csrfToken(), ENT_QUOTES, 'UTF-8') ?>">
 
                 <input
                     type="hidden"
@@ -861,6 +865,7 @@ $totalDespesas = count($despesas);
                                     <form
                                         method="POST"
                                         onsubmit="return confirm('Deseja realmente excluir esta categoria?')">
+<input type="hidden" name="csrf_token" value="<?= htmlspecialchars(csrfToken(), ENT_QUOTES, 'UTF-8') ?>">
 
                                         <input
                                             type="hidden"
@@ -985,6 +990,7 @@ $totalDespesas = count($despesas);
                                     <form
                                         method="POST"
                                         onsubmit="return confirm('Deseja realmente excluir esta categoria?')">
+<input type="hidden" name="csrf_token" value="<?= htmlspecialchars(csrfToken(), ENT_QUOTES, 'UTF-8') ?>">
 
                                         <input
                                             type="hidden"

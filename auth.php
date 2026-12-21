@@ -19,6 +19,38 @@ if (session_status() === PHP_SESSION_NONE) {
     session_start();
 }
 
+/** Gera e retorna o token CSRF da sessão atual. */
+function csrfToken(): string
+{
+    if (empty($_SESSION['csrf_token']) || !is_string($_SESSION['csrf_token'])) {
+        $_SESSION['csrf_token'] = bin2hex(random_bytes(32));
+    }
+
+    return $_SESSION['csrf_token'];
+}
+
+/** Valida o token CSRF enviado em uma requisição POST. */
+function validarCsrf(): void
+{
+    if ($_SERVER['REQUEST_METHOD'] !== 'POST') {
+        return;
+    }
+
+    $tokenSessao = $_SESSION['csrf_token'] ?? '';
+    $tokenEnviado = $_POST['csrf_token'] ?? '';
+
+    if (
+        !is_string($tokenSessao) ||
+        $tokenSessao === '' ||
+        !is_string($tokenEnviado) ||
+        $tokenEnviado === '' ||
+        !hash_equals($tokenSessao, $tokenEnviado)
+    ) {
+        http_response_code(403);
+        exit('Solicitação inválida. Atualize a página e tente novamente.');
+    }
+}
+
 /**
  * Exige uma sessão autenticada e confirma que o usuário ainda existe.
  * Retorna os dados básicos do usuário autenticado.
@@ -74,3 +106,6 @@ function encerrarSessaoInvalida(): void
     header('Location: login.php');
     exit;
 }
+
+// Toda requisição POST de páginas que incluem auth.php precisa de token válido.
+validarCsrf();

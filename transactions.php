@@ -389,10 +389,13 @@ $primeiroNome = explode(' ', trim($user['name']))[0];
                     Balanço
                 </a>
 
-                <a href="logout.php" class="flex items-center gap-3 text-sm font-medium text-rose-300 hover:text-rose-200 transition mt-10">
+                <form method="POST" action="logout.php" class="inline">
+<input type="hidden" name="csrf_token" value="<?= htmlspecialchars(csrfToken(), ENT_QUOTES, 'UTF-8') ?>">
+<button type="submit" class="flex items-center gap-3 text-sm font-medium text-rose-300 hover:text-rose-200 transition mt-10" style="background:none;border:0;cursor:pointer;">
                     <i data-lucide="log-out" class="w-[18px] h-[18px]"></i>
                     Sair da conta
-                </a>
+                </button>
+</form>
 
             </nav>
 
@@ -442,9 +445,12 @@ $primeiroNome = explode(' ', trim($user['name']))[0];
 
             </div>
 
-            <a href="logout.php" class="text-rose-300 p-2 hover:text-rose-200 transition">
+            <form method="POST" action="logout.php" class="inline">
+<input type="hidden" name="csrf_token" value="<?= htmlspecialchars(csrfToken(), ENT_QUOTES, 'UTF-8') ?>">
+<button type="submit" class="text-rose-300 p-2 hover:text-rose-200 transition" style="background:none;border:0;cursor:pointer;">
                 <i data-lucide="log-out" class="w-5 h-5"></i>
-            </a>
+            </button>
+</form>
 
         </div>
 
@@ -549,6 +555,7 @@ $primeiroNome = explode(' ', trim($user['name']))[0];
             </div>
 
             <form method="POST">
+<input type="hidden" name="csrf_token" value="<?= htmlspecialchars(csrfToken(), ENT_QUOTES, 'UTF-8') ?>">
 
                 <div class="grid grid-cols-1 md:grid-cols-2 gap-x-12 gap-y-8">
 

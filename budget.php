@@ -417,9 +417,12 @@ body {
                 <p class="text-xs muted">Minha conta</p>
             </div>
 
-            <a href="logout.php" class="ml-auto text-rose-300" title="Sair">
+            <form method="POST" action="logout.php" class="inline">
+<input type="hidden" name="csrf_token" value="<?= htmlspecialchars(csrfToken(), ENT_QUOTES, 'UTF-8') ?>">
+<button type="submit" class="ml-auto text-rose-300" title="Sair" style="background:none;border:0;cursor:pointer;">
                 <i data-lucide="log-out" class="h-4 w-4"></i>
-            </a>
+            </button>
+</form>
 
         </div>
 
@@ -440,9 +443,12 @@ body {
             MoneyFlow
         </a>
 
-        <a href="logout.php" class="text-rose-300">
+        <form method="POST" action="logout.php" class="inline">
+<input type="hidden" name="csrf_token" value="<?= htmlspecialchars(csrfToken(), ENT_QUOTES, 'UTF-8') ?>">
+<button type="submit" class="text-rose-300" style="background:none;border:0;cursor:pointer;">
             <i data-lucide="log-out"></i>
-        </a>
+        </button>
+</form>
 
     </div>
 
@@ -737,6 +743,7 @@ body {
                                     method="post"
                                     onsubmit="return confirm('Remover este limite do planejamento?')"
                                 >
+<input type="hidden" name="csrf_token" value="<?= htmlspecialchars(csrfToken(), ENT_QUOTES, 'UTF-8') ?>">
 
                                     <input type="hidden" name="acao" value="excluir">
 
@@ -792,6 +799,7 @@ body {
             </div>
 
             <form method="post" class="space-y-4">
+<input type="hidden" name="csrf_token" value="<?= htmlspecialchars(csrfToken(), ENT_QUOTES, 'UTF-8') ?>">
 
                 <input type="hidden" name="acao" value="salvar">
 

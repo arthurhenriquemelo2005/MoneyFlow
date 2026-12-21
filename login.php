@@ -527,6 +527,7 @@ $emailValue = htmlspecialchars($_POST['email'] ?? '', ENT_QUOTES, 'UTF-8');
             <?php endif; ?>
 
             <form method="POST" id="login-form">
+<input type="hidden" name="csrf_token" value="<?= htmlspecialchars(csrfToken(), ENT_QUOTES, 'UTF-8') ?>">
 
                 <div class="field">
                     <label for="email">E-mail</label>
