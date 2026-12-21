@@ -44,15 +44,10 @@ Mais do que desenvolver uma aplicação, este projeto também é uma oportunidad
 - [x] Autenticação e gerenciamento de sessões.
 - [x] Proteção CSRF nos formulários.
 - [x] Encerramento seguro de sessão.
-<<<<<<< HEAD
+- [x] Configuração de credenciais por variáveis de ambiente (`.env`).
+- [x] Proteção de arquivos sensíveis no Git.
+- [x] Remoção de arquivos de criação de usuários de teste.
 - [x] Melhorias na segurança da aplicação.
-- [ ] Configuração de credenciais por variáveis de ambiente.
-=======
-- [x] Configuração das credenciais por variáveis de ambiente (`.env`).
-- [x] Proteção do arquivo `.env` contra acesso direto e envio ao Git.
-- [x] Remoção do script de criação manual do usuário de teste.
-- [x] Melhorias na segurança da aplicação.
->>>>>>> 158e2bb (seguranca: remover usuario de teste e adicionar configuracao de ambiente)
 - [ ] Otimizações de desempenho.
 - [ ] Novas funcionalidades financeiras.
 
@@ -69,31 +64,20 @@ Mais do que desenvolver uma aplicação, este projeto também é uma oportunidad
 
 ## 🔒 Segurança
 
-<<<<<<< HEAD
 O MoneyFlow também está passando por melhorias relacionadas à segurança da aplicação.
-=======
-O MoneyFlow também está recebendo melhorias relacionadas à segurança da aplicação.
->>>>>>> 158e2bb (seguranca: remover usuario de teste e adicionar configuracao de ambiente)
 
 Entre as implementações realizadas estão:
 
 - Autenticação e controle de acesso às páginas.
-<<<<<<< HEAD
-- Gerenciamento de sessões.
+- Gerenciamento e proteção de sessões.
 - Proteção CSRF nos formulários.
 - Validação de requisições POST.
 - Encerramento seguro de sessões.
-- Separação da lógica de autenticação em arquivo próprio.
+- Separação das credenciais do banco de dados utilizando variáveis de ambiente.
+- Proteção de arquivos sensíveis por meio do `.gitignore` e `.htaccess`.
+- Remoção de arquivos auxiliares de criação de usuários de teste.
 
-Outras melhorias de segurança estão planejadas para as próximas etapas do desenvolvimento.
-=======
-- Gerenciamento e encerramento seguro de sessões.
-- Proteção CSRF nos formulários e requisições POST.
-- Separação das credenciais do banco de dados em variáveis de ambiente.
-- Arquivo `.env` excluído do Git por meio do `.gitignore`.
-- Bloqueio de acesso direto ao `.env` pelo Apache.
-- Remoção do script utilizado para criar manualmente o usuário de teste.
->>>>>>> 158e2bb (seguranca: remover usuario de teste e adicionar configuracao de ambiente)
+Outras melhorias de segurança e desempenho estão planejadas para as próximas etapas.
 
 ## 🤖 Desenvolvimento com Vibe Coding
 
@@ -126,15 +110,9 @@ O desenvolvimento também envolve estudar as soluções implementadas, compreend
 
 4. Importe a estrutura das tabelas do banco de dados.
 
-5. Na pasta do projeto, copie o arquivo `.env.example` e renomeie a cópia para `.env`.
+5. Copie o arquivo `.env.example` e renomeie a cópia para `.env`.
 
-   No Windows PowerShell:
-
-   ```powershell
-   Copy-Item .env.example .env
-   ```
-
-6. Abra o arquivo `.env` e configure os dados de acesso ao seu MySQL:
+6. Configure as credenciais do banco de dados no arquivo `.env`:
 
    ```env
    DB_HOST=localhost
@@ -142,8 +120,6 @@ O desenvolvimento também envolve estudar as soluções implementadas, compreend
    DB_USER=root
    DB_PASSWORD=root
    ```
-
-   Ajuste `DB_USER` e `DB_PASSWORD` conforme a configuração do seu MySQL. Se o usuário `root` não tiver senha, deixe `DB_PASSWORD=`.
 
 7. Inicie o Apache e o MySQL pelo XAMPP.
 
@@ -153,17 +129,15 @@ O desenvolvimento também envolve estudar as soluções implementadas, compreend
    http://localhost/MoneyFlow/
    ```
 
+**Importante:** não compartilhe nem envie seu arquivo `.env` para o GitHub, pois ele contém informações de acesso ao banco de dados.
+
 ## 📌 Status do desenvolvimento
 
 🚧 **Em desenvolvimento!**
 
-<<<<<<< HEAD
 O MoneyFlow continua recebendo novas funcionalidades, melhorias visuais e aprimoramentos de segurança.
 
 O objetivo é evoluir gradualmente o sistema, aprimorando tanto sua estrutura quanto a experiência de utilização.
-=======
-O MoneyFlow continua recebendo novas funcionalidades, melhorias visuais e aprimoramentos de segurança. O objetivo é evoluir gradualmente o sistema, aprimorando tanto sua estrutura quanto a experiência de utilização.
->>>>>>> 158e2bb (seguranca: remover usuario de teste e adicionar configuracao de ambiente)
 
 ## 👨‍💻 Autor
 
